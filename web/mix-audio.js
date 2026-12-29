@@ -175,7 +175,7 @@ const mixAudio = (() => {
     return {stop,position};
   }
 
-  function header(frames) {
+  function header(frames, sampleRate=rate) {
     const view = new DataView(new ArrayBuffer(44));
     const word = (offset,value) => view.setUint16(offset,value,true);
     const number = (offset,value) => view.setUint32(offset,value,true);
@@ -183,7 +183,7 @@ const mixAudio = (() => {
       for (let i=0; i<text.length; i++) view.setUint8(offset+i,text.charCodeAt(i));
     };
     tag(0,"RIFF"); number(4,36+frames*4); tag(8,"WAVEfmt "); number(16,16);
-    word(20,1); word(22,2); number(24,rate); number(28,rate*4); word(32,4); word(34,16);
+    word(20,1); word(22,2); number(24,sampleRate); number(28,sampleRate*4); word(32,4); word(34,16);
     tag(36,"data"); number(40,frames*4);
     return view.buffer;
   }
@@ -212,7 +212,7 @@ const mixAudio = (() => {
     return new Blob(parts,{type:"audio/wav"});
   }
 
-  return {duration,play,wav};
+  return {duration,play,wav,header};
 })();
 
 if (typeof module !== "undefined") module.exports = mixAudio;

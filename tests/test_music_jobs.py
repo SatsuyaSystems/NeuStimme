@@ -52,6 +52,35 @@ class MusicJobs(unittest.TestCase):
             self.assertEqual(app.job_state(speech)['status'],'queued')
             self.assertFalse(app.CANCEL.is_set())
 
+    def test_reference_resolution_and_deletion_during_render(self):
+        app = self.app
+        key = app.save(app.CLIPS,self.silence('song'),mode='music')['id']
+        other = app.save(app.CLIPS,self.silence('other'),mode='sfx')['id']
+        request = dict(kind='music',model='step-turbo',text='Test',settings=dict(task='extend',duration=10))
+        for invalid in ('../../test', other, uuid.uuid4().hex):
+            request['settings']['source'] = invalid
+            with self.assertRaises(app.Problem):
+                app.generate(request,self.job)
+        request['settings']['source'] = key
+        with app.LOCK:
+            waiting = uuid.uuid4().hex
+            app.generate(request,waiting)
+            with self.assertRaisesRegex(app.Problem,'music queue'):
+                app.remove('clips', key)
+            app.cancel_job({'id':waiting})
+
+        def render(folder, *args, source):
+            self.assertEqual(source,app.CLIPS/(key+'.wav'))
+            with self.assertRaisesRegex(app.Problem,'music queue'):
+                app.remove('clips', key)
+            self.silence('result',folder)
+            return dict(seconds=.1,bits=24,tracks=[])
+
+        with patch.object(app.music,'render',side_effect=render):
+            app.generate(request,self.job)
+            self.assertEqual(self.finished()['result']['settings']['source'], key)
+        app.remove('clips',key)
+
     def test_converted_song_published_and_deleted_with_tracks(self):
         app = self.app
         key = app.save(app.VOICES,self.silence('voice'),name='Test',transcript='Test')['id']

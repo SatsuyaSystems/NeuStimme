@@ -61,8 +61,16 @@ with tempfile.TemporaryDirectory() as folder:
                 assert any(m['name']==chosen and m['installed'] for m in info['models']),info
             assert api('/api/state')['ready']
             key=uuid.uuid4().hex
-            payload=dict(id=key,model=chosen,text='Good morning!',voice='',mode='auto',emotion='',settings={'pitch':0.5})
-            assert api('/api/jobs',payload)['id']==key
+            draft=api('/api/pronunciations')
+            draft['entries']=[dict(word='CPU',say='See Pee You')]
+            saved=api('/api/pronunciations',draft)
+            assert api('/api/pronunciations')==saved
+            text='Good morning! Hello CPU!'
+            moods=[dict(start=text.index('Hello'),end=len(text),emotion='excited')]
+            payload=dict(id=key,model=chosen,text=text,voice='',mode='auto',emotion='',
+                         emotion_ranges=moods,settings={'pitch':0.5})
+            job=api('/api/jobs',payload)
+            assert job['id']==key and job['total']==2,job
             assert api('/api/jobs',payload)['id']==key
             for _ in range(1200):
                 result=api('/api/jobs/'+key)
@@ -70,6 +78,7 @@ with tempfile.TemporaryDirectory() as folder:
                 time.sleep(1)
             assert result['status']=='done',result
             assert result['result']['model']==chosen
+            assert result['result']['text']==text and result['result']['emotion_ranges']==moods
             assert len(api('/api/state')['clips'])==1
             wav=request(result['result']['url']).read()
             with wave.open(io.BytesIO(wav)) as w:

@@ -181,7 +181,7 @@ function selectTrack(clip) {
   }
   track.src=clip.url;
   $("saveCurrent").href=clip.url+"?download=1";
-  $("trackInfo").textContent=clip.mode==="sfx"?sfxUI.title(clip):clip.mode==="music"?musicUI.title(clip):clip.mode==="dialog"?clip.name:[voiceName(clip),moods[clip.emotion]||"Neutral",modeNames[clip.mode]].join(" · ");
+  $("trackInfo").textContent=clip.mode==="sfx"?sfxUI.title(clip):clip.mode==="music"?musicUI.title(clip):clip.mode==="dialog"?clip.name:[voiceName(clip),clipMood(clip),modeNames[clip.mode]].join(" · ");
   $("trackInfo").title=clip.text;
   $("seek").value=0;
   pendingWave=new AbortController();
@@ -251,7 +251,12 @@ async function playItem(item){
   if(current?.id!==item.id)selectTrack(item);
   if(!track.paused)return track.pause();
   stopAudio(track);
-  try{await track.play()}catch{showMessage("err",t("Cannot play the WAV file."))}
+  if($("err").textContent===t("Cannot play the WAV file.")) showMessage("err");
+  try {await track.play()}
+  catch(error) {
+    // Switching versions can interrupt play() while metadata is still loading.
+    if(error.name!=="AbortError" && current?.id===item.id) showMessage("err",t("Cannot play the WAV file."));
+  }
 }
 $("play").onclick=()=>playItem(current);
 

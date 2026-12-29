@@ -9,6 +9,7 @@ const memory = new Intl.NumberFormat(locale, {maximumFractionDigits: 1});
 const dates = new Intl.DateTimeFormat(locale, {day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit"});
 const modeNames = {audio:t("Processing audio"), profile:t("Creating voice profile · CPU"), cuda:"CUDA", hybrid:"Hybrid", cpu:"CPU"};
 const moods = Object.fromEntries([...emotion.options].map(opt => [opt.value, opt.text]));
+const clipMood = clip => clip.emotion_ranges?.length ? t("Section emotions") : moods[clip.emotion] || "Neutral";
 let state = {ready:false, busy:false, voices:[], clips:[]};
 let generating = false;
 let previewOnly = false;
@@ -25,6 +26,7 @@ const makeOption = (v, name) => new Option(name, v);
 const voiceName = item => item.voice_id ? item.voice : t("Random voice");
 const getVoice = () => state.voices.find(item => item.id === voice.value);
 const modified = () => {
+  speechEditor.modified();
   $("counter").textContent = input.value.length + " / 1200";
   input.setCustomValidity(input.value && !input.value.trim() ? t("Please enter some text.") : "");
   $("example").hidden = !!input.value;
@@ -219,7 +221,7 @@ function card(item, isVoice) {
   } else {
     const isDialog = item.mode==="dialog", song=item.mode==="music", effect=item.mode==="sfx";
     restore.hidden = isDialog;
-    title.textContent = effect ? sfxUI.title(item) : song ? musicUI.title(item) : isDialog ? item.name : [voiceName(item), moods[item.emotion] || "Neutral"].join(" · ");
+    title.textContent = effect ? sfxUI.title(item) : song ? musicUI.title(item) : isDialog ? item.name : [voiceName(item), clipMood(item)].join(" · ");
     const stamp = new Date(item.created);
     const sub = document.createElement("span");
     const info = effect ? sfxUI.info(item) : song ? musicUI.info(item) : isDialog ? [t("Dialogue")] : [item.model||"Q4_K_M",playbackNames[item.playback]||"Standard",modeNames[item.mode]];
@@ -244,6 +246,7 @@ function card(item, isVoice) {
       const match = state.voices.find(v => v.id === item.voice_id);
       choose(match?.id);
       input.value = item.text;
+      speechEditor.restore(item.emotion_ranges);
       emotion.value = item.emotion in moods ? item.emotion : "";
       mode.value = state.cpu_only ? "cpu" : item.requested_mode || "auto";
       choosePlayback(item.playback);
@@ -373,7 +376,8 @@ $("studio").onsubmit = async event => {
   if (!generating) stopAudio();
   try {
     const result = await enqueueJob({
-      playback, text, model:chosenModel, voice:voice.value, emotion:emotion.value, mode:mode.value, settings:{...settings}
+      playback, text, model:chosenModel, voice:voice.value, emotion:emotion.value, emotion_ranges:speechEditor.ranges(),
+      mode:mode.value, settings:{...settings}
     });
     if (track.paused && !$("studio").hidden) {
       selectTrack(result);

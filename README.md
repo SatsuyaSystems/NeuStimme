@@ -80,6 +80,8 @@ Automatic mode can fall back to the CPU when VRAM is low. It checks whether the 
 - Open [NeuStimme on this computer](http://127.0.0.1:7860/) and choose **Speech** to open the **Editor**. Use the random voice for a quick test. Type in the language you want to hear. Try **Good morning! How are you today?** or **Guten Morgen! Wie geht es dir heute?**
 - Use only your own voice or recordings you have permission to use. Choose a WAV or MP3 up to 25 MiB or click **Record** and allow microphone access in your browser. The microphone stops after 60 seconds. Aim for 10–30 seconds of clear speech from one person. Enter the exact transcript. Long references are encoded on the CPU once and cached.
 - Choose an emotion or insert tags such as `[whisper]`. A sentence pause of 0.60 s inserts 600 ms of silence between individually generated sentences. Rendering takes longer and natural silence can add to this interval. At zero the model decides. The separate long-section pause applies to automatic splits over 330 characters.
+- Select a passage and open **Section emotions**. Pick an emotion, including neutral, and click **Apply**. Use the buttons below the script to edit or remove up to 24 passages. The main emotion applies elsewhere. Each change of emotion starts a separate render, so sentence boundaries usually sound most natural. Reusing the recording from history restores the original text and its section settings.
+- In **Pronunciation dictionary**, enter a word or phrase and spell out its pronunciation. For example, try “SQL” and “sequel”. NeuStimme stores up to 200 entries in `data/pronunciations.json`. Matching ignores case, prefers longer phrases and leaves voice tags intact. New speech and dialogue jobs use the dictionary as it stands when queued. Regenerate an existing dialogue line to hear a change. Pronunciation depends on the voice and language.
 - Start with automatic compute selection. It can offload work to the CPU when VRAM is scarce. CPU-only rendering may be slow. The saved WAV includes the selected speed and pitch.
 - Deleting a voice removes its local reference, transcript and profile. Previously generated clips remain in history until deleted separately.
 
@@ -106,6 +108,16 @@ Allow extra space for the separate runtime. Models go in `models/ace/` and progr
 - Choose **My lyrics**, **Auto lyrics** or **Instrumental**. Auto lyrics requires ACE-Step 1.5 Turbo. Include the theme and singing language in your description. When using Flash or YuE2, NeuStimme unloads ACE-Step after writing. Use **Reuse text and settings** in history to edit the finished lyrics.
 - For **Separate tracks**, install HTDemucs under **Models** (about 95 MB including audio.cpp). **Singing voice** also requires SoulX-Singer SVC (another 1.59 GB). Both tools use the CPU. Choose your own saved voice or a recording you have permission to use.
 - Speech, music and sound effects share a queue. NeuStimme releases the previous model's GPU memory when switching between them. History saves the song as a 48 kHz, 24-bit stereo WAV. With track separation, download vocals, drums, bass and other instruments as individual WAV files. Voice conversion also keeps the original mix and the converted vocal track.
+
+### Edit and compare songs
+
+**Extend**, **Remix** and **Hum a melody** select **ACE-Step 1.5 Turbo**. **New song** returns to the previous model. Select **Use as reference** in History or import your own audio file up to 200 MB and 10 minutes long. Your browser must support the format. NeuStimme saves imports locally in History as 48 kHz, 16-bit stereo WAVs. Only use recordings you have permission to edit.
+
+- **Extend** takes up to 30 seconds from the end of the source as context. Enter at least 10 additional seconds. The transition uses up to a quarter second of crossfade. Total duration is limited to 600 seconds. Track separation and voice conversion are disabled for extensions.
+- **Remix** uses the source and your description of a new genre. The model may also change the melody and vocals.
+- **Hum a melody** accepts a file or up to a minute from your microphone using **Record melody**. Short motifs repeat to fill ten seconds. ACE-Step uses the melody as a guide and may change individual notes.
+- Set **Variations** to queue one to four versions with different seeds. They run one at a time on the GPU. Switch versions at the same playback position, or select **Compare** on up to four songs from History.
+- **Auto mastering** measures active passages, balances bass and treble, compresses louder passages and limits peaks across both channels together. Keep the browser tab open until History shows the mastered copy. You can also choose **Master copy** later. The original stays in History.
 
 ### Music modes
 
@@ -141,6 +153,14 @@ The optional installer downloads [audio.cpp](https://github.com/0xShug0/audio.cp
 3. On Windows x64 and Linux x86-64, **Automatic** checks free VRAM before each job. It uses a dedicated Vulkan GPU if the threshold above is met. Otherwise it runs your selected model on the CPU. You can also choose Vulkan or CPU directly.
 4. Generate the effect. In **History**, download a 44.1 kHz, 16-bit stereo WAV or choose **Add to Studio**. The **Sound effects** track keeps ambience separate from narration so it does not trigger music ducking.
 
+### Layers & 3D sound
+
+Open **Effects → Layers & 3D sound** to combine up to six effects in a 1–120 second scene on Windows or Linux. Pick clips from History or try **Thunderstorm**, **Night forest** or **Seashore**. Presets reuse matching effects. **Generate & mix** queues any new sounds locally. Mixing existing clips runs in the browser without a model.
+
+Set the start time, volume and movement for each layer. **Loop** gently varies the level of continuous sounds. **Random intervals** repeats events such as thunder with varying pauses and levels. Clear the seed for a new pattern. Try **Around you** with headphones for binaural 3D movement. **Original stereo** keeps the source channels intact.
+
+Listen to the result, download the stereo WAV, save it to History or send it to Studio as one clip. **Reuse text and settings** in History restores the editable layers in the same browser if their settings and source clips are available. Otherwise it loads the saved WAV as a single layer.
+
 ## Studio
 
 Studio runs locally in your browser on Windows and Linux. Mix up to 120 clips across 12 tracks on a timeline of up to 30 minutes.
@@ -150,6 +170,8 @@ Studio runs locally in your browser on Windows and Linux. Mix up to 120 clips ac
 3. Place narration on a **Speech** track and background music on a **Music** track. **Lower music during speech** is on by default. Click a track name to adjust its type, tone or stereo balance.
 4. Name the project and press **Ctrl+S** before closing the tab. Use **Projects** to reopen it or save a copy.
 5. Choose **Export** for a 48 kHz stereo mix in WAV, FLAC (both 16-bit) or MP3. Track volume, mute and solo affect the export. Playback volume only affects the preview. Windows setup includes libsndfile via SoundFile. On Linux, MP3 export requires libsndfile with MP3 encoding enabled.
+
+Enable **Auto mastering** in the export dialog to process the final mix. Preview and project tracks stay unchanged.
 
 Saved projects in `data/projects/` reference the originals in `data/clips/`. To delete a recording from history, first remove it and its stems from all projects and save the changes. Deleting a project keeps the recordings.
 

@@ -133,6 +133,30 @@ mix = io.BytesIO()
 with wave.open(mix, "wb") as wav:
     wav.setparams((2, 2, 48000, 0, "NONE", ""))
     wav.writeframes((struct.pack("<hh", 4200, -2100) + bytes(12)) * 1200)
+imports = []
+try:
+    headers = {"X-Neustimme-Name": quote("Prüfung 1 + 2")}
+    for path, model in [("/api/music/import", "recording"), ("/api/layers", "layers")]:
+        call("POST", path, b"x", "audio/wav", token=False, status=403)
+        call("POST", path, mix.getvalue(), "audio/wav", status=400)
+        for invalid in [tone(.1), mix.getvalue()[:-1], mix.getvalue()+b"!!"]:
+            call("POST", path, invalid, "audio/wav", extra=headers, status=400)
+        clip = call("POST", path, mix.getvalue(), "audio/wav", extra=headers)
+        imports.append(clip)
+        assert clip["model"] == model and clip["name"] == "Prüfung 1 + 2"
+        assert clip["bits"] == 16 and clip["seconds"] == .1
+        assert call("GET", clip["url"], status=200)[0] == mix.getvalue()
+    music, layers = imports
+    for wrong in [layers["id"], uuid.uuid4().hex]:
+        call("POST", "/api/music/master/"+wrong, mix.getvalue(), "audio/wav", extra=headers, status=404)
+    master = call("POST", "/api/music/master/"+music["id"], mix.getvalue(), "audio/wav", extra=headers)
+    imports.append(master)
+    assert master["settings"]["original"] == music["id"] and master["id"] != music["id"]
+    assert call("GET", music["url"], status=200)[0] == mix.getvalue()
+finally:
+    for clip in imports:
+        call("DELETE", "/api/clips/"+clip["id"])
+
 for fmt, mime, signature in [("flac", "audio/flac", b"fLaC"), ("mp3", "audio/mpeg", b"\xff\xfb")]:
     path = "/api/mix/" + fmt
     call("POST", path, b"x", "audio/wav", token=False, status=403)

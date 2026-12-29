@@ -20,6 +20,9 @@ STEMS = ('vocals', 'drums', 'bass', 'other')
 TRACKS = (*STEMS, 'converted', 'original')
 FAILED = 'ACE Music failed. Check the model, available memory and graphics driver.'
 INVALID = 'Check the music settings.'
+BAD_SOURCE = 'Choose a valid music reference.'
+RATE = 48000
+MIN_STEP_SECONDS = 10
 IDLE = {'eco': 0, 'standard': 120, 'turbo': 600}
 
 
@@ -39,13 +42,27 @@ def options(fields):
         raise ValueError('Unknown music profile.')
     opts = fields.get('settings', {})
     if not isinstance(opts, dict) or opts.keys() - {
-        'lyrics','writer','name','duration','seed','bpm','depth','staged','stems','performance'
+        'lyrics','writer','name','duration','seed','bpm','depth','staged','stems','performance','task','source'
     }:
         raise ValueError(INVALID)
     mode = opts.get('performance', 'standard')
     if not isinstance(mode, str) or mode not in IDLE:
         raise ValueError(INVALID)
     result = dict(performance=mode)
+    task = opts.get('task', 'generate')
+    if task not in ('generate', 'extend', 'remix', 'hum'):
+        raise ValueError(INVALID)
+    if task != 'generate':
+        if profile != 'step-turbo':
+            raise ValueError('Audio references require ACE-Step 1.5 Turbo.')
+        source = opts.get('source')
+        if not isinstance(source, str) or not re.fullmatch('[a-f0-9]{32}', source):
+            raise ValueError(BAD_SOURCE)
+        if task == 'extend' and opts.get('stems'):
+            raise ValueError('Track separation is unavailable for song extensions.')
+        result.update(task=task, source=source)
+    elif 'source' in opts:
+        raise ValueError(INVALID)
     for key in ('name', 'lyrics'):
         value = opts.get(key, '')
         if not isinstance(value, str) or '\0' in value:
@@ -60,8 +77,9 @@ def options(fields):
             raise ValueError(INVALID)
     if mode == 'eco':
         result['staged'] = True
-    for key, lo, hi, default in [('depth', 1, 3, 1 if mode=='turbo' else 2), ('duration', 10 if profile=='step-turbo' else 1,
-                                  setup.PROFILES[profile]['max_duration'], 60),
+    minimum = MIN_STEP_SECONDS if profile == 'step-turbo' else 1
+    for key, lo, hi, default in [('depth', 1, 3, 1 if mode=='turbo' else 2),
+                                 ('duration', minimum, setup.PROFILES[profile]['max_duration'], 60),
                                  ('bpm', 30, 300, None), ('seed', 0, 2**32-1, None)]:
         value = opts.get(key, default)
         if value is None and default is None:
@@ -86,8 +104,61 @@ def options(fields):
     return result
 
 
+def source_duration(source, opts):
+    """Validate a server-resolved PCM source and return total seconds, rounded up."""
+    try:
+        with wave.open(str(source), 'rb') as wav:
+            frames, width = wav.getnframes(), wav.getsampwidth()
+            if not frames or wav.getframerate() != RATE or wav.getnchannels() != 2 or width not in (2, 3):
+                raise ValueError(BAD_SOURCE)
+            wav.setpos(frames-1)
+            if len(wav.readframes(1)) != 2*width:
+                raise ValueError(BAD_SOURCE)
+    except (OSError, EOFError, wave.Error) as exc:
+        raise ValueError(BAD_SOURCE) from exc
+    seconds = (frames+RATE-1)//RATE
+    if opts['task'] == 'extend':
+        seconds += opts['duration']
+    if seconds > 600:
+        raise ValueError('The complete song cannot exceed 600 seconds.')
+    return max(MIN_STEP_SECONDS, seconds)
+
+
+def repeat_motif(audio, length):
+    """Soften the loop edges with a 5 ms ramp for abruptly stopped microphones."""
+    frames, width = audio.getnframes(), audio.getsampwidth()
+    motif = bytearray(audio.readframes(frames))
+    if not frames or len(motif) != frames*width*2:
+        raise MusicError(BAD_SOURCE)
+    fade = min(RATE//200, frames//4)
+    for i in range(fade):
+        for frame in (i, frames-1-i):
+            for channel in (0, 1):
+                offset = (2*frame+channel)*width
+                sample = int.from_bytes(motif[offset:offset+width], 'little', signed=True)
+                motif[offset:offset+width] = (sample*i//fade).to_bytes(width, 'little', signed=True)
+    return (motif*((length+frames-1)//frames))[:length*width*2]
+
+
+def reference_path(source, task, folder):
+    """Fill Step's 10-second minimum with a short motif instead of trailing silence."""
+    length = MIN_STEP_SECONDS*RATE
+    if task == 'hum':
+        with wave.open(str(source), 'rb') as audio:
+            if audio.getnframes() < length:
+                path = folder / 'motif.wav'
+                with wave.open(str(path), 'wb') as out:
+                    out.setparams(audio.getparams())
+                    out.writeframes(repeat_motif(audio, length))
+                return path
+    return source
+
+
 def song_request(profile, text, opts):
     data = {k:opts[k] for k in ('lyrics','duration','bpm','seed') if k in opts}
+    if opts.get('task') == 'hum':
+        arrangement = 'Vocal' if opts.get('lyrics') or opts.get('writer') else 'Instrumental'
+        text = f'{arrangement} arrangement following the hummed melody and rhythm. {text}'
     if profile == 'yue2' and 'bpm' in data:
         text += f", {data.pop('bpm')} BPM"
     if profile.startswith('flash') and opts.get('performance') == 'turbo':
@@ -105,11 +176,15 @@ def launch_args(profile, opts, folder):
     return args
 
 
-def session_path(reply):
+def session_id(reply):
     key = reply.get('id')
     if not isinstance(key, str) or not re.fullmatch('[a-f0-9]{32}', key):
         raise MusicError(FAILED)
-    return '/sessions/' + key
+    return key
+
+
+def session_path(reply):
+    return '/sessions/' + session_id(reply)
 
 
 class Service:
@@ -145,13 +220,17 @@ class Service:
     @contextmanager
     def request(self, path, body=None, timeout=30):
         conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=timeout)
-        mime = 'application/json'
-        if isinstance(body, bytes):
-            mime = 'audio/wav'
+        headers = {'Content-Type':'application/json'}
+        if path == '/library/upload':
+            # Stream large stereo WAVs without copying an entire song into server memory.
+            headers = {'Content-Type':'audio/wav', 'X-Filename':'reference.wav',
+                       'Content-Length':str(os.fstat(body.fileno()).st_size)}
+        elif isinstance(body, bytes):
+            headers['Content-Type'] = 'audio/wav'
         elif body is not None:
             body = json.dumps(body, ensure_ascii=False).encode()
         try:
-            conn.request('GET' if body is None else 'POST', '/api'+path, body, {'Content-Type':mime})
+            conn.request('GET' if body is None else 'POST', '/api'+path, body, headers)
             with conn.getresponse() as response:
                 if not 200 <= response.status < 300:
                     raise MusicError(FAILED)
@@ -219,10 +298,10 @@ class Service:
     def inspect_wav(target):
         with wave.open(str(target)) as wav:
             size = wav.getnframes()*wav.getsampwidth()*2
-            if (wav.getframerate()!=48000 or wav.getnchannels()!=2 or wav.getsampwidth() not in (2,3)
+            if (wav.getframerate()!=RATE or wav.getnchannels()!=2 or wav.getsampwidth() not in (2,3)
                     or not size or target.stat().st_size != 44+size):
                 raise MusicError(FAILED)
-            return dict(seconds=round(wav.getnframes()/48000,3), bits=8*wav.getsampwidth())
+            return dict(seconds=round(wav.getnframes()/RATE,3), bits=8*wav.getsampwidth())
 
     def wait_tracks(self, path, convert=False):
         while True:
@@ -291,12 +370,20 @@ class Service:
         except ValueError as exc:
             raise MusicError(error) from exc
 
-    def render(self, folder, profile, text, opts, voice):
+    def upload(self, path):
+        with path.open('rb') as wav:
+            reference = self.api('/library/upload', wav, timeout=180)
+        return session_id(reference)
+
+    def render(self, folder, profile, text, opts, voice, source=None):
         self.ready(self.folder or folder)
         if opts.get('writer'):
             self.write_lyrics(profile,text,opts)
         self.progress('music')
-        reply = self.api('/sessions',song_request(profile,text,opts))
+        request = song_request(profile,text,opts)
+        if source is not None:
+            request['reference_id'] = self.upload(source)
+        reply = self.api('/sessions',request)
         song = session_path(reply)
         if 'seed' in reply.get('options', {}):
             opts['seed'] = reply['options']['seed']
@@ -313,47 +400,34 @@ class Service:
         if self.reusable:
             try:
                 self.api('/library', dict(action='delete_song', id=reply['id']))
+                if source is not None:
+                    self.api('/library', dict(action='delete_song', id=request['reference_id']))
             except (OSError, MusicError, ValueError, http.client.HTTPException):
                 self.reusable = False
         return info
 
 
-class Flash(Service):
+class PythonWorker(Service):
     """Use the verified model environment, keeping its dependencies out of the web server."""
-    def __init__(self, cancel, progress, plan):
-        super().__init__(cancel, progress)
-        self.plan = plan
-
     def start(self, folder, profile, opts, env):
         marker = json.loads((setup.CLI.parent/f'{profile}.json').read_bytes())
-        target = next((Path(k).parent for k in marker['weights'] if k.endswith('/model.safetensors')), None)
         python = Path(marker['python'])
-        if (not target or not re.fullmatch('lm(?:-int4|-int8|-mxfp8|-fp8)?', str(target))
-                or not python.is_relative_to(setup.RUNTIME/'python') or '..' in python.parts):
+        if not python.is_relative_to(setup.RUNTIME/'python') or '..' in python.parts:
             raise MusicError(FAILED)
-        plan = self.plan
-        args = [python, '-I', '-X', 'utf8', setup.ROOT/'music_flash.py', '--models', setup.MODELS,
-                '--target', setup.MODELS/target, '--backend', 'pytorch', '--lm-backend', 'vllm',
-                '--kv-cache-memory-bytes', str(plan['kv_cache_memory_bytes']),
-                '--gpu-memory-utilization', str(plan['gpu_memory_utilization'])]
-        if opts['staged'] or plan['staged']:
-            args.append('--staged')
-        env['ACEMUSIC_LOOP_DEPTH'] = str(opts['depth'])
-        for key in ('low_vram','split_vocab','decoder_half'):
-            env['ACEMUSIC_'+key.upper()] = '1' if plan[key] else '0'
-        if plan.get('audio_vram_gib'):
-            env['ACEMUSIC_AUDIO_VRAM_GIB'] = str(plan['audio_vram_gib'])
-        env.update(VLLM_USE_FLASHINFER_SAMPLER='0', ACEMUSIC_COMPILE='0')
+        args = [python, '-I', '-X', 'utf8', *self.command(marker, opts, env)]
         with (folder/'worker.log').open('wb') as log:
             self.proc = sp.Popen(args, cwd=folder, env=env, stdin=sp.PIPE, stdout=sp.PIPE,
                                  stderr=log, start_new_session=os.name!='nt',
                                  creationflags=getattr(sp, 'CREATE_NO_WINDOW', 0))
 
-    def render(self, folder, profile, text, opts, voice):
+    def render(self, folder, profile, text, opts, voice, source=None):
         self.check()
         opts.setdefault('seed', secrets.randbits(32))
         request = dict(folder=str(folder.resolve()), song=song_request(profile,text,opts),
                        prime=self.reusable and opts['performance']=='turbo')
+        if source is not None:
+            request['source'] = str(source.resolve())
+            request['task'] = opts['task']
         self.proc.stdin.write(json.dumps(request).encode()+b'\n')
         self.proc.stdin.flush()
         for line in self.proc.stdout:
@@ -370,6 +444,39 @@ class Flash(Service):
             self.proc.wait(timeout=3)
         setup.terminate_tree(self.proc)
         self.proc.stdout.close()
+
+
+class Flash(PythonWorker):
+    def __init__(self, cancel, progress, plan):
+        super().__init__(cancel, progress)
+        self.plan = plan
+
+    def command(self, marker, opts, env):
+        target = next((Path(k).parent for k in marker['weights'] if k.endswith('/model.safetensors')), None)
+        if not target or not re.fullmatch('lm(?:-int4|-int8|-mxfp8|-fp8)?', str(target)):
+            raise MusicError(FAILED)
+        plan = self.plan
+        args = [setup.ROOT/'music_flash.py', '--models', setup.MODELS,
+                '--target', setup.MODELS/target, '--backend', 'pytorch', '--lm-backend', 'vllm',
+                '--kv-cache-memory-bytes', str(plan['kv_cache_memory_bytes']),
+                '--gpu-memory-utilization', str(plan['gpu_memory_utilization'])]
+        if opts['staged'] or plan['staged']:
+            args.append('--staged')
+        env['ACEMUSIC_LOOP_DEPTH'] = str(opts['depth'])
+        for key in ('low_vram','split_vocab','decoder_half'):
+            env['ACEMUSIC_'+key.upper()] = '1' if plan[key] else '0'
+        if plan.get('audio_vram_gib'):
+            env['ACEMUSIC_AUDIO_VRAM_GIB'] = str(plan['audio_vram_gib'])
+        env.update(VLLM_USE_FLASHINFER_SAMPLER='0', ACEMUSIC_COMPILE='0')
+        return args
+
+
+class Extension(PythonWorker):
+    def command(self, marker, opts, env):
+        args = [setup.ROOT/'music_extend.py', '--models', setup.MODELS]
+        if opts['staged']:
+            args.append('--staged')
+        return args
 
 
 class Resident:
@@ -430,7 +537,15 @@ RESIDENT = Resident()
 atexit.register(RESIDENT.stop)
 
 
+def reference_worker(opts):
+    # The standard cover pipeline loads all its encoders and the DiT onto
+    # the GPU together, even with --staged. Use the private worker on 8 GB.
+    return opts.get('task') == 'extend' or (opts.get('task') in ('remix','hum') and opts['staged'])
+
+
 def new_service(profile, opts, cancel, progress):
+    if reference_worker(opts):
+        return Extension(cancel, progress)
     # Stems and voice conversion use ACE's HTTP library. For other GPUs,
     # leave backend selection and memory planning to the native service.
     if profile.startswith('flash') and not opts['stems']:
@@ -448,7 +563,8 @@ def running(folder, profile, opts, cancel, progress, *, reuse=False):
         raise MusicError('Generation cancelled.')
     mode = opts['performance']
     reuse = reuse and bool(IDLE[mode]) and not opts['stems']
-    key = profile, opts['staged'], opts['depth'] if profile.startswith('flash') else None
+    key = (profile, opts['staged'], opts['depth'] if profile.startswith('flash') else None,
+           reference_worker(opts))
     service = RESIDENT.take(key, reuse)
     keep = False
     try:
@@ -493,11 +609,38 @@ def running(folder, profile, opts, cancel, progress, *, reuse=False):
                 RESIDENT.dispose(service)
 
 
-def render(folder, profile, text, opts, voice, cancel, progress):
+def render(folder, profile, text, opts, voice, cancel, progress, *, source=None):
+    task = opts.get('task', 'generate')
+    if (task != 'generate') != (source is not None):
+        raise MusicError(BAD_SOURCE)
+    if source is not None:
+        try:
+            seconds = source_duration(source, opts)
+        except ValueError as exc:
+            raise MusicError(str(exc)) from exc
+        if task != 'extend':
+            opts['duration'] = seconds
+        source = reference_path(source, task, folder)
+    worker = reference_worker(opts)
     reuse = not opts.get('writer')
-    if opts.get('writer') and profile!='step-turbo':
-        with running(folder,'step-turbo',opts,cancel,progress) as step:
+    if opts.get('writer') and (profile!='step-turbo' or worker):
+        writer_opts = dict(opts, task='generate') if worker else opts
+        with running(folder,'step-turbo',writer_opts,cancel,progress) as step:
             step.ready(step.folder)
             step.write_lyrics(profile,text,opts)
     with running(folder,profile,opts,cancel,progress,reuse=reuse) as service:
-        return service.render(folder,profile,text,opts,voice)
+        if source is None:
+            return service.render(folder,profile,text,opts,voice)
+        info = service.render(folder,profile,text,opts,voice,source=source)
+    if worker and opts['stems']:
+        # Only launch the track tools after the GPU worker has exited.
+        try:
+            with running(folder,profile,dict(opts,task='generate'),cancel,progress) as step:
+                step.ready(step.folder)
+                key = step.upload(folder/'result.wav')
+                step.tracks('/sessions/'+key,folder,voice,info)
+        except (OSError, MusicError, ValueError, KeyError, http.client.HTTPException, wave.Error, EOFError):
+            if cancel.is_set():
+                raise MusicError('Generation cancelled.')
+            info['warning'] = 'Track processing failed. The original song was saved.'
+    return info

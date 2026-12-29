@@ -80,6 +80,8 @@ Die Automatik kann bei wenig Grafikspeicher auf die CPU wechseln. Vor dem nächs
 - Öffne [NeuStimme auf diesem Rechner](http://127.0.0.1:7860/) und wähle **Sprache**, um den **Editor** zu öffnen. Zum Ausprobieren reicht die Zufallsstimme. Gib den Text in der Sprache ein, die du hören möchtest. Probiere **Guten Morgen! Wie geht es dir heute?** oder **Good morning! How are you today?**
 - Nutze nur deine eigene Stimme oder Aufnahmen mit Erlaubnis. Wähle eine WAV- oder MP3-Datei mit höchstens 25 MiB oder klicke auf **Aufnehmen** und erlaube dem Browser den Mikrofonzugriff. Die Mikrofonaufnahme endet spätestens nach 60 Sekunden. Ideal sind 10–30 Sekunden klare Sprache von einer Person. Gib den genauen Wortlaut ein. Lange Referenzen verarbeitet die CPU beim ersten Mal und speichert das Profil.
 - Wähle eine Emotion oder füge Tags wie `[whisper]` ein. Eine Satzpause von 0,60 s fügt zwischen einzeln erzeugten Sätzen 600 ms Stille ein. Das dauert länger und die natürliche Stille kann hinzukommen. Bei null bestimmt das Modell die Pausen. Die separate Abschnittspause gilt bei automatischer Aufteilung über 330 Zeichen.
+- Markiere einen Abschnitt und öffne den **Emotionseditor**. Wähle eine Emotion oder „Neutral“ und klicke auf **Übernehmen**. Über die Schaltflächen unter dem Text kannst du bis zu 24 Abschnitte bearbeiten oder ihre Emotion entfernen. Für den übrigen Text gilt die allgemeine Emotion. Jeder Wechsel startet eine eigene Berechnung. An Satzgrenzen klingt das meist am natürlichsten. Wenn du eine Aufnahme aus dem Verlauf wiederverwendest, erscheinen der Originaltext und seine Abschnittseinstellungen.
+- Trage im **Aussprache-Wörterbuch** ein Wort oder eine Wortgruppe ein und schreibe die gewünschte Aussprache dazu, etwa „SQL“ und „Ess Ku Ell“. NeuStimme speichert bis zu 200 Einträge in `data/pronunciations.json`. Die Suche ignoriert Groß- und Kleinschreibung, bevorzugt längere Wortgruppen und lässt Sprach-Tags unverändert. Für neue Sprach- und Dialogaufträge gilt der Stand beim Einreihen. Erzeuge eine vorhandene Dialogzeile erneut, um eine Änderung zu hören. Die Aussprache hängt von Stimme und Sprache ab.
 - Beginne mit automatischer Berechnung. Bei knappem VRAM kann die CPU Teile übernehmen. Die reine CPU-Berechnung kann lange dauern. Tempo und Tonhöhe werden in die WAV-Datei übernommen.
 - Beim Löschen einer Stimme verschwinden Aufnahme, Abschrift und Profil. Bereits erzeugte WAV-Dateien kannst du im Verlauf separat löschen.
 
@@ -106,6 +108,16 @@ Plane zusätzlichen Platz für die separate Laufzeitumgebung ein. Die Modelle li
 - Wähle **Eigener Text**, **KI-Text** oder **Instrumental**. Für KI-Text benötigst du ACE-Step 1.5 Turbo. Nenne in der Beschreibung auch das Thema und die Gesangssprache. Bei Flash oder YuE2 entlädt NeuStimme ACE-Step nach dem Schreiben. Über „Text und Einstellungen übernehmen“ im Verlauf kannst du den fertigen Songtext bearbeiten.
 - Für **Spuren trennen** installiere unter **Modelle** HTDemucs (mit audio.cpp rund 95 MB). Für **Gesangsstimme** brauchst du zusätzlich SoulX-Singer SVC (1,59 GB). Beide arbeiten auf der CPU. Wähle eine gespeicherte eigene Stimme oder eine Aufnahme mit Erlaubnis.
 - Sprache, Musik und Soundeffekte teilen sich eine Warteschlange. Beim Wechsel gibt NeuStimme den Grafikspeicher des bisherigen Modells frei. Im Verlauf findest du den Song als Stereo-WAV mit 48 kHz und 24 Bit. Bei Spurtrennung kannst du Gesang, Schlagzeug, Bass und übrige Instrumente einzeln herunterladen. Bei Stimmwandlung bleiben auch Originalmix und gewandelte Gesangsspur verfügbar.
+
+### Songs bearbeiten und vergleichen
+
+Für **Verlängern**, **Remix** und **Einsummen** wählt NeuStimme **ACE-Step 1.5 Turbo**. Unter **Neuer Song** kehrst du zum vorherigen Modell zurück. Wähle im Verlauf **Als Vorlage nutzen** oder importiere eine eigene Audiodatei bis 200 MB und 10 Minuten. Der Browser muss das Format lesen können. Beim Import speichert NeuStimme eine lokale Stereo-WAV mit 48 kHz und 16 Bit im Verlauf. Verwende nur Aufnahmen, die du bearbeiten darfst.
+
+- **Verlängern** nutzt bis zu 30 Sekunden des Songendes als Kontext. Gib die gewünschte zusätzliche Dauer ab 10 Sekunden an. Der Übergang wird bis zu einer Viertelsekunde überblendet. Insgesamt sind höchstens 600 Sekunden möglich. Spurtrennung und Stimmwandlung sind hier deaktiviert.
+- **Remix** orientiert sich am Original und an deiner Beschreibung des neuen Genres. Das Modell kann auch Melodie und Gesang verändern.
+- **Einsummen** nimmt über **Melodie aufnehmen** bis zu eine Minute auf. Alternativ kannst du eine Datei auswählen. Kurze Motive werden auf zehn Sekunden wiederholt. ACE-Step nutzt die Vorlage als musikalische Orientierung. Die Tonfolge kann abweichen.
+- Unter **Varianten** kannst du ein bis vier Fassungen mit unterschiedlichen Seeds gemeinsam einreihen. Die GPU bearbeitet sie nacheinander. Im Vergleich kannst du an derselben Stelle wechseln oder über **Vergleichen** bis zu vier Songs aus dem Verlauf zusammenstellen.
+- **Automatisches Mastering** analysiert den Pegel aktiver Passagen, passt Bass und Höhen an, komprimiert laute Stellen und begrenzt Spitzen für beide Kanäle gemeinsam. Lass den Browser-Tab offen, bis die gemasterte Kopie im Verlauf liegt. Auch später kannst du **Kopie mastern** wählen. Das Original bleibt erhalten.
 
 ### Musikmodi
 
@@ -141,6 +153,14 @@ Die optionale Installation lädt [audio.cpp](https://github.com/0xShug0/audio.cp
 3. Unter Windows x64 und Linux x86-64 prüft NeuStimme im Modus **Automatisch** vor jedem Auftrag den freien Grafikspeicher. Erreicht eine dedizierte Vulkan-GPU den Wert in der letzten Spalte, nutzt NeuStimme diese GPU. Andernfalls läuft dein gewähltes Modell auf der CPU. Du kannst Vulkan oder CPU auch direkt wählen.
 4. Erzeuge den Effekt. Im **Verlauf** kannst du ihn als Stereo-WAV mit 44,1 kHz und 16 Bit herunterladen oder **Zum Studio hinzufügen** wählen. Auf der Spur **Soundeffekte** lösen Hintergrundgeräusche keine automatische Musikabsenkung aus.
 
+### Ebenen & 3D-Klang
+
+Unter **Effekte → Ebenen & 3D-Klang** kombinierst du auf Windows und Linux bis zu sechs Geräusche zu einer 1–120 Sekunden langen Klangkulisse. Wähle Effekte aus dem Verlauf oder probiere **Gewitter**, **Wald bei Nacht** oder **Meeresküste**. Die Vorlagen verwenden passende Aufnahmen erneut. **Erzeugen & mischen** stellt neue Geräusche in die lokale Warteschlange. Vorhandene Aufnahmen mischt der Browser ohne Modell.
+
+Lege für jede Ebene Startzeit, Lautstärke und Bewegung fest. **Loop** variiert die Lautstärke gleichmäßiger Geräusche leicht. **Zufällige Abstände** wiederholt etwa Donnerschläge mit wechselnden Pausen und Lautstärken. Leere den Seed für ein neues Muster. Probiere **Rund um dich** mit Kopfhörern für binauralen Raumklang. **Originalstereo** behält die beiden Kanäle der Aufnahme bei.
+
+Höre den Mix an, lade ihn als Stereo-WAV herunter, speichere ihn im Verlauf oder übernimm ihn als einen Clip ins Studio. Beim Wiederverwenden im selben Browser kannst du die Ebenen erneut bearbeiten, solange die Einstellungen und Originalaufnahmen verfügbar sind. Sonst öffnet sich die gespeicherte WAV als einzelne Ebene.
+
 ## Studio
 
 Das Studio läuft unter Windows und Linux lokal im Browser. Pro Projekt kannst du bis zu 12 Spuren und 120 Clips auf einer bis zu 30 Minuten langen Zeitleiste mischen.
@@ -150,6 +170,8 @@ Das Studio läuft unter Windows und Linux lokal im Browser. Pro Projekt kannst d
 3. Lege den gesprochenen Text auf eine Spur vom Typ **Sprache** und die Hintergrundmusik auf eine Spur vom Typ **Musik**. **Musik bei Sprache absenken** ist voreingestellt. Klicke auf den Spurnamen, um Typ, Klang oder Stereobalance zu ändern.
 4. Gib dem Projekt einen Namen und drücke **Strg+S**, bevor du den Tab schließt. Unter **Projekte** kannst du es wieder öffnen oder eine Kopie speichern.
 5. Über **Exportieren** erhältst du den Stereomix mit 48 kHz als WAV, FLAC (je 16 Bit) oder MP3. Spurlautstärke, Stummschaltung und Solo gelten auch für den Export. Die Wiedergabelautstärke beeinflusst nur die Vorschau. Unter Windows installiert das Setup libsndfile über SoundFile. Unter Linux benötigt der MP3-Export libsndfile mit MP3-Encoder.
+
+Im Exportdialog kannst du **Automatisches Mastering** für den fertigen Mix aktivieren. Die Vorschau und deine Spuren bleiben unverändert.
 
 Gespeicherte Projekte in `data/projects/` verweisen auf die Originale in `data/clips/`. Um eine Aufnahme im Verlauf zu löschen, entferne sie und ihre Einzelspuren zuerst aus allen Projekten und speichere die Änderungen. Beim Löschen eines Projekts bleiben die Aufnahmen erhalten.
 

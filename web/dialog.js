@@ -78,7 +78,9 @@
     changed();
     name.select();
   });
-  details.append(name,saved,reset);
+  const dictionary = button("Pronunciation dictionary","link","list",speechEditor.openDictionary);
+  dictionary.setAttribute("aria-haspopup","dialog");
+  details.append(name,saved,dictionary,reset);
   const list = element("div","dlg-lines");
   const randomHint = element("p","meta",t("Each random voice is different. Choose a saved voice for a recurring speaker."));
   const add = button("Add line","outline","add",()=>{
@@ -219,7 +221,7 @@
     }
     randomHint.hidden = draft.lines.every(line=>line.voice);
     estimate.textContent = t("Lines ready")+" · "+count+" / "+rows.length;
-    name.disabled = reset.disabled = working;
+    name.disabled = reset.disabled = dictionary.disabled = working;
     add.disabled = working || rows.length===maxLines;
     all.disabled = working || previewOnly || (!state.ready && count<rows.length);
     all.lastChild.textContent = count===rows.length ? t("Combine as WAV") : t("Generate dialogue");

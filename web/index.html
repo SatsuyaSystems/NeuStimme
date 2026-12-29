@@ -7,21 +7,28 @@
   <title>NeuStimme · Voice Studio</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/voices.css">
+  <link rel="stylesheet" href="/speech.css">
   <link rel="stylesheet" href="/performance.css">
   <link rel="stylesheet" href="/dialog.css">
   <link rel="stylesheet" href="/music.css">
   <link rel="stylesheet" href="/mix.css">
   <link rel="stylesheet" href="/sfx.css">
+  <link rel="stylesheet" href="/sfx-layers.css">
   <script defer src="/i18n.js"></script>
   <script defer src="/app.js"></script>
   <script defer src="/modes.js"></script>
   <script defer src="/queue.js"></script>
+  <script defer src="/speech.js"></script>
   <script defer src="/studio.js"></script>
   <script defer src="/voices.js"></script>
   <script defer src="/dialog.js"></script>
+  <script defer src="/mix-audio.js"></script>
+  <script defer src="/master.js"></script>
+  <script defer src="/song-audio.js"></script>
   <script defer src="/music.js"></script>
   <script defer src="/sfx.js"></script>
-  <script defer src="/mix-audio.js"></script>
+  <script defer src="/sfx-render.js"></script>
+  <script defer src="/sfx-layers.js"></script>
   <script defer src="/mix.js"></script>
 </head>
 <body>
@@ -124,6 +131,26 @@
         <div class="row"><h1><svg aria-hidden="true"><use href="#i-music"/></svg>Song studio</h1>
           <button type="button" class="link" id="songExample"><svg aria-hidden="true"><use href="#i-spark"/></svg>Try an example</button>
         </div>
+        <div class="modeChoices" id="songTasks" role="group" aria-label="Song tools">
+          <button type="button" data-task="generate" aria-pressed="true">New song</button>
+          <button type="button" data-task="extend" aria-pressed="false">Extend</button>
+          <button type="button" data-task="remix" aria-pressed="false">Remix</button>
+          <button type="button" data-task="hum" aria-pressed="false">Hum a melody</button>
+        </div>
+        <section id="songSourcePanel" hidden>
+          <div class="row">
+            <label for="songSource">Audio reference</label>
+            <input id="songFile" type="file" accept="audio/*" hidden>
+            <button type="button" class="link" id="songImport">Import audio</button>
+            <button type="button" class="link" id="songRecord"><svg aria-hidden="true"><use href="#i-mic"/></svg><span>Record melody</span></button>
+          </div>
+          <select id="songSource" disabled required aria-describedby="songSourceHint"></select>
+          <audio id="songPreview" aria-label="Audio reference" hidden controls preload="metadata"></audio>
+          <p class="meta" id="songSourceHint"></p>
+          <p class="meta">Your imports and recordings are saved locally in history. Only use audio you have permission to use.</p>
+          <p class="meta" role="status" id="songImportStatus" hidden></p>
+          <p class="error" role="alert" id="songImportError" hidden></p>
+        </section>
         <input id="songTitle" maxlength="80" placeholder="Song title (optional)" aria-label="Song title">
         <label for="songPrompt">Describe the sound</label>
         <textarea id="songPrompt" rows="4" maxlength="4075" required placeholder="Genre, instruments, mood and voice …"></textarea>
@@ -173,6 +200,11 @@
           <button type="submit" class="primary" id="makeSong" disabled><svg aria-hidden="true"><use href="#i-music"/></svg><span>Generate music</span></button>
         </div>
         <p class="error" role="alert" id="songError" hidden></p>
+        <section id="songCompare" hidden>
+          <div class="row"><h3>Compare versions</h3><button class="link" id="clearCompare" type="button">Clear comparison</button></div>
+          <p class="meta">Switch versions at the same playback position.</p>
+          <div id="songVersions"></div>
+        </section>
       </section>
       <section class="panel controls">
         <div class="row"><h2><svg aria-hidden="true"><use href="#i-sliders"/></svg>Music settings</h2>
@@ -191,15 +223,22 @@
           <p class="meta" id="depthHint"></p>
         </div>
         <div class="songFields">
-          <label><span>Length (s)</span><input id="songLength" type="number" min="1" max="600" value="60" required></label>
+          <label><span id="songLengthLabel">Length (s)</span><input id="songLength" type="number" min="1" max="600" value="60" required></label>
           <label><span>Tempo (BPM)</span><input id="songTempo" type="number" min="30" max="300" placeholder="Auto"></label>
         </div>
-        <label><span>Seed</span><input id="songSeed" type="number" min="0" max="4294967295" placeholder="Random"></label>
+        <div class="songFields">
+          <label><span>Seed</span><input id="songSeed" type="number" min="0" max="4294967295" placeholder="Random"></label>
+          <label><span>Variations</span><select id="songVersionsCount"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+        </div>
+        <div>
+          <label class="toggle"><input type="checkbox" id="songMaster">Auto mastering</label>
+          <p class="meta">Balance bass, clarity, dynamics and level. Keep this tab open to save a separate master.</p>
+        </div>
         <div>
           <label class="toggle"><input id="songStaged" type="checkbox" aria-describedby="stagedHint" checked>8 GB mode</label>
           <p class="meta" id="stagedHint"></p>
         </div>
-        <div class="trackOptions">
+        <div class="trackOptions" id="songTrackOptions">
           <label class="toggle"><input id="songStems" type="checkbox">Separate tracks</label>
           <p class="meta">Vocals, drums, bass and other instruments as WAV files.</p>
           <label for="singer" id="singerLabel">Singing voice</label>
@@ -210,9 +249,9 @@
       </section>
     </form>
     <form class="workspace" id="sfx" hidden>
-      <section class="panel composer">
+      <section class="panel composer" id="sfxSingle">
         <div class="row"><h1><svg aria-hidden="true"><use href="#i-sfx"/></svg>Sound effects</h1>
-          <span class="meta">Stable Audio 3</span>
+          <button type="button" class="outline" id="sfxLayersOpen"><svg aria-hidden="true"><use href="#i-headphones"/></svg>Layers &amp; 3D sound</button>
         </div>
         <input id="sfxName" maxlength="80" placeholder="Effect name (optional)" aria-label="Effect name">
         <div class="row">
@@ -238,6 +277,67 @@
         </div>
         <p class="error" role="alert" id="sfxError" hidden></p>
       </section>
+      <section class="panel" id="sfxLayers" hidden>
+        <div class="row">
+          <h1><svg aria-hidden="true"><use href="#i-headphones"/></svg>Layers &amp; 3D sound</h1>
+          <button type="button" class="link" id="sfxLayersClose"><svg aria-hidden="true"><use href="#i-back"/></svg>Single effect</button>
+        </div>
+        <p class="meta">Combine up to six effects from history or generate new sounds. Listen with headphones for 3D motion.</p>
+        <fieldset id="layerEditor" disabled>
+          <div class="layerScenes" role="group" aria-label="Soundscapes">
+            <h3>Soundscapes</h3>
+            <button type="button" class="outline" data-scene="storm">Thunderstorm</button>
+            <button type="button" class="outline" data-scene="forest">Night forest</button>
+            <button type="button" class="outline" data-scene="shore">Seashore</button>
+          </div>
+          <div class="layerSettings">
+            <label>Mix name<input id="layerName" maxlength="80" placeholder="Layer mix"></label>
+            <label>Length (s)<input id="layerLength" type="number" min="1" max="120" value="30" required></label>
+            <label>Seed<input id="layerSeed" type="number" min="0" max="2147483647" placeholder="Random"></label>
+          </div>
+          <div id="layerRows"></div>
+          <button type="button" class="link" id="layerAdd"><svg aria-hidden="true"><use href="#i-add"/></svg>Add layer</button>
+        </fieldset>
+        <template id="layerRow">
+          <div class="layerRow">
+            <div class="row">
+              <b></b>
+              <select class="layerSource" aria-label="Sound source" required></select>
+              <button type="button" class="icon" aria-label="Remove layer"><svg aria-hidden="true"><use href="#i-trash"/></svg></button>
+            </div>
+            <div class="layerParams">
+              <label>Start (s)<input class="layerStart" type="number" min="0" max="119.9" step="0.1" required></label>
+              <label>Playback<select class="layerPlay">
+                <option value="once">Once</option>
+                <option value="loop">Loop</option>
+                <option value="scatter">Random intervals</option>
+              </select></label>
+              <label>3D motion<select class="layerMotion">
+                <option value="stereo">Original stereo</option>
+                <option value="right">Left to right</option>
+                <option value="left">Right to left</option>
+                <option value="orbit">Around you</option>
+                <option value="approach">Approaching</option>
+                <option value="recede">Moving away</option>
+              </select></label>
+              <label>Volume <span class="layerLevel"></span><input class="layerVolume" type="range" min="0" max="150"></label>
+            </div>
+          </div>
+        </template>
+        <div class="row">
+          <span class="meta" role="status" id="layerStatus"></span>
+          <button type="button" class="primary" id="layerRender">Render mix</button>
+        </div>
+        <div id="layerResult" hidden>
+          <audio id="layerPreview" controls aria-label="Preview"></audio>
+          <div class="row">
+            <a class="link" id="layerDownload" download><svg aria-hidden="true"><use href="#i-save"/></svg>Download WAV</a>
+            <button type="button" class="outline" id="layerSave">Save to history</button>
+            <button type="button" class="outline" id="layerToStudio"><svg aria-hidden="true"><use href="#i-studio"/></svg>Add to Studio</button>
+          </div>
+        </div>
+        <p class="error" role="alert" id="layerError" hidden></p>
+      </section>
       <section class="panel controls">
         <div class="row"><h2><svg aria-hidden="true"><use href="#i-sliders"/></svg>Effect settings</h2>
           <button class="link" type="button" id="sfxModels">Models</button></div>
@@ -245,7 +345,8 @@
           <button class="outline" type="button" id="sfxModel"><svg aria-hidden="true"><use href="#i-chip"/></svg><strong></strong><svg aria-hidden="true"><use href="#i-right"/></svg></button>
           <p class="meta" id="sfxHint" role="status"></p>
         </div>
-        <div class="songFields">
+        <p class="meta" id="layerModelHint" hidden>These settings apply to new sounds only. Mixing uses your browser.</p>
+        <div class="songFields" id="sfxTiming">
           <label><span>Length (s)</span><input id="sfxLength" type="number" min="1" max="120" value="5" required></label>
           <label><span>Seed</span><input id="sfxSeed" type="number" min="0" max="2147483647" placeholder="Random"></label>
         </div>
@@ -258,7 +359,7 @@
           </div>
           <p class="meta" id="sfxStepsHint"></p>
         </div>
-        <div>
+        <div id="sfxLoopSettings">
           <label class="toggle"><input id="sfxLoop" type="checkbox" aria-describedby="sfxLoopHint">Create a loop</label>
           <p class="meta" id="sfxLoopHint">Blends the end into the start for repeating ambience.</p>
         </div>
@@ -366,6 +467,13 @@
           <button type="button" data-tag="laughing">Laugh</button>
           <button type="button" id="moreTags"><svg aria-hidden="true"><use href="#i-add"/></svg>Tags</button>
         </div><output for="text" id="counter">0 / 1200</output></div>
+        <div class="speechTools">
+          <div class="speechLinks">
+            <button type="button" class="link" id="editSections" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-mood"/></svg>Section emotions</button>
+            <button type="button" class="link" id="openDictionary" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-list"/></svg>Pronunciation dictionary</button>
+          </div>
+          <div id="speechSections" hidden></div>
+        </div>
         <div class="modes">
           <div class="row">
             <div class="modeHeading"><h3 id="modeTitle">Generation mode</h3>
@@ -496,6 +604,7 @@
     <p class="description" id="mixSummary"></p>
     <label for="mixFormat">File format</label>
     <select id="mixFormat"><option value="wav">WAV · 16-bit PCM</option><option value="mp3">MP3</option><option value="flac">FLAC · 16-bit</option></select>
+    <label class="toggle"><input type="checkbox" id="mixMaster">Auto mastering</label>
     <div id="mixProgress" hidden><label for="mixFraction" role="status"></label><progress id="mixFraction" max="1"></progress></div>
     <p id="mixOutputError" class="error" role="alert" hidden></p>
     <div class="dialog-actions">
@@ -540,7 +649,8 @@
   </dialog>
   <dialog id="musicCatalog" aria-labelledby="musicHead">
     <div class="row"><h2 id="musicHead">Music models</h2><button class="icon" aria-label="Close" data-close><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
-    <p class="description">Start with Flash Auto for your GPU. The Flash variants share the audio models. Sizes are estimates for weights only. The Python environment needs extra space.</p>
+    <p class="description" id="musicModelGuide">Start with Flash Auto for your GPU. The Flash variants share the audio models. Sizes are estimates for weights only. The Python environment needs extra space.</p>
+    <p class="description" id="musicReferenceGuide" hidden>Audio references require ACE-Step 1.5 Turbo. Keep 8 GB mode enabled on smaller GPUs. Choose New song to use other models.</p>
     <p class="meta" id="musicProgress" role="status"></p>
     <p class="error" id="musicSetupError" role="alert" hidden></p>
     <div id="musicVariants"></div>
@@ -601,6 +711,36 @@
     <label class="toggle"><input id="dynamic" type="checkbox" data-setting>Balance volume</label>
     <div class="dialog-actions"><button type="button" id="defaults" class="link">Defaults</button><button type="button" data-close class="outline">Cancel</button><button type="submit" class="primary">Apply</button></div>
   </form></dialog>
+  <dialog id="sectionEditor" aria-labelledby="sectionTitle"><form id="sectionForm">
+    <div class="row"><h2 id="sectionTitle">Section emotions</h2><button type="button" class="icon" aria-label="Close" data-close><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <p class="description" id="sectionHint">Select a passage here or in the script. The main emotion applies to the rest.</p>
+    <textarea id="sectionScript" rows="6" readonly aria-label="Script" aria-describedby="sectionHint"></textarea>
+    <label for="sectionMood">Emotion</label>
+    <div class="select"><svg aria-hidden="true"><use href="#i-mood"/></svg><select id="sectionMood"></select><svg aria-hidden="true"><use href="#i-down"/></svg></div>
+    <p id="sectionError" class="error" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" class="link remove" id="removeSection" hidden>Remove section emotion</button>
+      <button type="button" class="outline" data-close>Cancel</button>
+      <button type="submit" class="primary">Apply</button>
+    </div>
+  </form></dialog>
+  <dialog id="speechDictionary" aria-labelledby="dictionaryTitle">
+    <div class="row"><h2 id="dictionaryTitle">Pronunciation dictionary</h2><button type="button" class="icon" aria-label="Close" data-close><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <p class="description">Write the pronunciation as it should sound. Whole words and phrases match regardless of case. Changes apply to new speech and dialogue recordings.</p>
+    <form id="dictionaryForm">
+      <div class="dictionaryFields">
+        <label>Word or phrase<input type="text" id="dictionaryWord" placeholder="NeuStimme" required maxlength="60" autocomplete="off"></label>
+        <label>Say it like<input type="text" id="dictionarySay" placeholder="Noy Shtimme" required maxlength="100" autocomplete="off"></label>
+      </div>
+      <div class="dialog-actions">
+        <span class="meta" role="status" id="dictionaryStatus"></span>
+        <button type="button" class="link" id="dictionaryCancel" hidden>Cancel</button>
+        <button type="submit" class="primary" id="dictionarySave">Save</button>
+      </div>
+    </form>
+    <p id="dictionaryError" class="error" role="alert" hidden></p>
+    <div id="dictionaryEntries"></div>
+  </dialog>
   <dialog id="tags" aria-labelledby="tagsTitle">
     <div class="row"><h2 id="tagsTitle">Voice tags</h2><button type="button" class="icon" aria-label="Close" data-close><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <p class="description">Choose a tag to insert at the cursor. The effect varies by voice.</p>

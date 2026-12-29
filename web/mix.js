@@ -765,12 +765,16 @@ const mixUI = (() => {
     $("mixFraction").value=0;
     $("mixProgress").querySelector("label").textContent=t("Mixing …");
     $("mixProgress").hidden=false;
-    $("mixFormat").disabled=$("mixDownload").disabled=true;
+    $("mixMaster").disabled=$("mixFormat").disabled=$("mixDownload").disabled=true;
     showMessage("mixOutputError");
     try {
       await loadAll();
       signal.throwIfAborted();
-      const wav=await mixAudio.wav(project,buffers,f=>$("mixFraction").value=f,signal);
+      let wav=await mixAudio.wav(project,buffers,f=>$("mixFraction").value=f,signal);
+      if($("mixMaster").checked) {
+        $("mixProgress").querySelector("label").textContent=t("Mastering …");
+        wav=await mastering.process(wav,f=>$("mixFraction").value=f,signal);
+      }
       const blob=await encode(wav,format,signal);
       signal.throwIfAborted();
       const link=document.createElement("a");
@@ -784,7 +788,7 @@ const mixUI = (() => {
     } finally {
       exporting=null;
       $("mixProgress").hidden=true;
-      $("mixFormat").disabled=$("mixDownload").disabled=false;
+      $("mixMaster").disabled=$("mixFormat").disabled=$("mixDownload").disabled=false;
     }
   };
 

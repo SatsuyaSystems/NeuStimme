@@ -19,7 +19,8 @@ const sfxUI=(()=>{
   const size=p=>decimal(p.size/1e9,2)+" GB";
   const modelName=id=>profiles().find(p=>p.id===id)?.name||id;
   const title=item=>item.name||t("Sound effect");
-  const info=item=>[modelName(item.model),item.device==="vulkan"?"Vulkan":"CPU",
+  const info=item=>item.model==="layers"?[t("Layer mix"),t("44.1 kHz · 16-bit · Stereo")]:
+    [modelName(item.model),item.device==="vulkan"?"Vulkan":"CPU",
     item.settings.loop?t("Loop"):"",t("Seed")+" "+item.settings.seed];
   function stage(item) {
     return t(({loading:"Loading effect model …",cpu:"Generating effect · CPU …",
@@ -41,7 +42,10 @@ const sfxUI=(()=>{
     loop.checked=!!draft.loop;
   }
   function restore(item) {
+    if(item.model==="layers") return sfxLayers.restore(item);
+    if(sfxLayers.busy) return;
     if(prompt.value.trim() && prompt.value!==item.text && !confirm(t("Replace the current effect draft?"))) return;
+    sfxLayers.close();
     fill({...item.settings,text:item.text,model:item.model});
     openWorkspace("sfx");
     changed();
@@ -76,7 +80,7 @@ const sfxUI=(()=>{
       ? t("Automatic uses a dedicated Vulkan GPU with at least {n} GiB free at job start. Otherwise it uses the CPU.")
         .replace("{n}",gib.format(active.min_free_mib/1024))
       : t(device.value==="cpu"?"Processing on the CPU.":"Vulkan is required. CPU fallback is disabled.");
-    make.disabled=previewOnly || !!submitting || !data.supported || (changing && needsSetup);
+    make.disabled=previewOnly || !!submitting || !data.supported || (changing && needsSetup) || $("sfxSingle").hidden;
     make.formNoValidate=needsSetup;
     make.querySelector("span").textContent=t(needsSetup?(running?"Models":"Install effect model"):
       busy?"Add to queue":"Generate effect");
@@ -102,6 +106,7 @@ const sfxUI=(()=>{
       drawCatalog(recommended.id);
     }
     if(running && !timer) timer=setTimeout(()=>fetchSetup(),1200);
+    sfxLayers.update();
   }
   function drawCatalog(recommended) {
     const {setup,supported}=state.sfx, running=setup?.status==="installing";
@@ -191,5 +196,6 @@ const sfxUI=(()=>{
     } catch(error) {showMessage("sfxError",error.message)}
   };
   try {fill(JSON.parse(recalled("sfx")||"{}"))} catch {}
-  return {title,info,restore,stage,modelName,update};
+  const generator=()=>({model,steps,device:device.value,installed:profile()?.installed});
+  return {title,info,restore,stage,modelName,update,presets,generator,showModels};
 })();

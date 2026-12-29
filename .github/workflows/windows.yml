@@ -37,6 +37,20 @@ jobs:
       - run: 'python -m pip install --only-binary=:all: -r requirements-windows.txt'
       - name: Test multitrack preview, editing, ducking and WAV rendering
         run: node tests/mix_audio.js
+      - name: Test mastering, reference import and song variations
+        run: node tests/master.js
+      - name: Test effect layering, ambience and spatial rendering
+        run: node tests/sfx_layers.js
+      - name: Test speech text selection
+        run: node tests/speech.js
+      - name: Test pronunciations and section emotions
+        run: python -I -X utf8 -m unittest discover -s tests -p "test_speech*.py"
+      - name: Test speech memory planning, the dialogue queue and voice edits
+        run: |
+          foreach ($script in 'performance.py', 'queue_dialog.py', 'voice_edit.py') {
+            python -I -X utf8 "tests/$script"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
       - name: Test Studio projects, history protection and MP3 and FLAC export
         run: python -I -X utf8 -m unittest discover -s tests -p "test_mix*.py"
       - name: Test music setup, worker lifecycle, generation protocol and queue without GPU weights

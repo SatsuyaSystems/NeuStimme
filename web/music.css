@@ -83,3 +83,24 @@
   .studioSwitch button{padding:6px 4px}
   #musicCatalog .variant{flex-wrap:wrap}
 }
+#songTasks{grid-template-columns:repeat(4,minmax(0,1fr));margin:0}
+#songTasks button{padding:0 4px;white-space:normal;line-height:1.2}
+#songSourcePanel,#songCompare{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;padding:14px;background:var(--soft);border:1px solid var(--edge);border-radius:13px}
+#songSourcePanel .row label{margin-right:auto}
+#songSource{padding:0 10px;height:40px;appearance:auto}
+#songPreview{width:100%;height:38px}
+#songImportStatus,#songVersions [aria-pressed=true]{color:var(--accent)}
+#songRecord.recording{color:var(--red)}
+#songVersions>div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--edge)}
+#songVersions button:first-child{min-width:0;text-align:left;overflow-wrap:anywhere;white-space:normal;justify-content:flex-start;color:var(--text)}
+#songVersions button:first-child:before{content:"▶";font-size:11px}
+#songVersions button[aria-pressed=true]:before{content:"Ⅱ"}
+#songVersions button:last-child{flex-shrink:0;font-size:12px}
+#songLength:disabled{opacity:.65}
+#mixOutput .toggle{margin-top:14px}
+@media(max-width:530px){
+  #songTasks{grid-template-columns:1fr 1fr}
+  #songTasks button{height:32px}
+  #songSourcePanel .row label{width:100%}
+  #songVersions>div{flex-wrap:wrap;gap:4px}
+}

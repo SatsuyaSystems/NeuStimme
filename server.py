@@ -21,7 +21,7 @@ import wave
 from contextlib import contextmanager
 from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parent
 # The launchers use python -I. Import siblings only from the actual application folder.
@@ -33,6 +33,7 @@ import sfx
 import sfx_setup
 import mix_encode
 import mix_projects
+import speech
 
 DATA = Path(os.environ.get("NEUSTIMME_DATA", ROOT / "data")).resolve()
 VOICES, CLIPS = DATA / 'voices', DATA / 'clips'
@@ -301,6 +302,18 @@ def open_audio(kind, key):
             READERS[entry] -= 1
             if not READERS[entry]: del READERS[entry]
 
+def song_path(key):
+    # Called under WRITE. The client can only reference a song from this library.
+    if not isinstance(key, str) or not re.fullmatch(ID, key):
+        raise Problem('Choose a valid music reference.')
+    path = CLIPS / (key+'.wav')
+    meta = path.with_suffix('.json')
+    if (not path.is_file() or path.is_symlink() or not meta.is_file() or meta.is_symlink()
+            or json.loads(meta.read_text(encoding='utf-8')).get('mode') != 'music'):
+        raise Problem('Choose a valid music reference.', 404)
+    return path
+
+
 def remove(kind, key):
     with WRITE:
         if kind == 'voices' and (LOCK.locked() or any(task['key']==key for task in PENDING.values())):
@@ -310,6 +323,8 @@ def remove(kind, key):
         if WINDOWS and (kind,key) in READERS:
             raise Problem('Finish playback or downloads before deleting this recording.',409)
         if kind == 'clips':
+            if CURRENT.get('source') == key or any(task['opts'].get('source') == key for task in PENDING.values()):
+                raise Problem('This recording is in the music queue.', 409)
             if mix_projects.uses_clip(DATA, key):
                 raise Problem('This recording is in a saved Studio project. Remove it from the project and save first.',409)
             for track in music.TRACKS:
@@ -1010,6 +1025,8 @@ def begin_job(task):
     CANCEL.clear()
     if task['playback']=='live': FEEDS[task['task_id']]=LiveFeed()
     CURRENT.update(job_summary(task), part=1, started=time.time())
+    if task['opts'].get('source'):
+        CURRENT['source'] = task['opts']['source']
 
 def process_queue():
     # The worker waits without holding WRITE. A waiting Whisper transcription
@@ -1049,8 +1066,11 @@ def generate(fields, job_id=None):
     playback=fields.get('playback','standard')
     if playback not in ('standard','turbo','live'): raise Problem('Invalid input.')
     task_id = job_id or uuid.uuid4().hex
-    task = dict(task_id=task_id,parts=list(segments(text,opts)),opts=opts,mode=mode,key=key,
-                emotion=emotion,text=text,model=model,playback=playback)
+    ranges = speech.validate_ranges(text, fields.get('emotion_ranges', []), EMOTIONS)
+    with WRITE: dictionary = speech.load_dictionary(DATA)
+    parts = speech.prepare(text, emotion, ranges, dictionary['entries'], opts, segments)
+    task = dict(task_id=task_id,parts=parts,opts=opts,mode=mode,key=key,
+                emotion=emotion,emotion_ranges=ranges,text=text,model=model,playback=playback)
     return enqueue(task, job_id)
 
 def enqueue(task, job_id):
@@ -1063,6 +1083,10 @@ def enqueue(task, job_id):
         if task['playback']=='sfx':
             if not sfx_setup.installed(model): raise Problem('Install the sound effect model first.',409)
         elif task['playback']=='music':
+            if task['opts'].get('source'):
+                path = song_path(task['opts']['source'])
+                try: music.source_duration(path, task['opts'])
+                except ValueError as exc: raise Problem(str(exc)) from exc
             if (music_setup.state()['setup'] or {}).get('status')=='installing':
                 raise Problem('Music setup is already running.',409)
             if not music_setup.installed(model): raise Problem('Install this music model first.',409)
@@ -1112,6 +1136,9 @@ def render_audio(text, opts, key, model, playback):
         try:
             if playback=='sfx':
                 details = sfx.render(folder,model,text,opts,CANCEL,progress)
+            elif opts.get('source'):
+                details = music.render(folder,model,text,opts,voice,CANCEL,progress,
+                                       source=CLIPS/(opts['source']+'.wav'))
             else:
                 details = music.render(folder,model,text,opts,voice,CANCEL,progress)
         except (music.MusicError, sfx.SfxError) as exc:
@@ -1122,7 +1149,7 @@ def render_audio(text, opts, key, model, playback):
             return save(CLIPS,folder/'result.wav',mode=playback,playback=playback,text=text,model=model,
                         name=opts['name'],settings=opts,voice=name,voice_id=key,**details)
 
-def run_job(task_id,opts,key,text,model,playback,parts=None,mode=None,emotion=None):
+def run_job(task_id,opts,key,text,model,playback,parts=None,mode=None,emotion=None,emotion_ranges=None):
     outcome=dict(id=task_id,status='failed',error='Local error. Check disk space and the service.')
     try:
         check_cancelled()
@@ -1147,10 +1174,10 @@ def run_job(task_id,opts,key,text,model,playback,parts=None,mode=None,emotion=No
             output = folder/'result.wav'
             with wave.open(str(output),'wb') as out:
                 out.setparams((1,2,44100,0,'NONE','not compressed'))
-                for i, (part, gap) in enumerate(parts):
+                for i, (part, gap, mood) in enumerate(parts):
                     with WRITE:
                         CURRENT.update(part=i+1)
-                    tagged = f'[{emotion}] {part}' if emotion and not part.startswith(f'[{emotion}]') else part
+                    tagged = f'[{mood}] {part}' if mood and not part.startswith(f'[{mood}]') else part
                     raw, pcm = folder/f'{i}-float.wav', folder/f'{i}.wav'
                     while options:
                         if playback=='standard':
@@ -1182,7 +1209,7 @@ def run_job(task_id,opts,key,text,model,playback,parts=None,mode=None,emotion=No
             with WRITE:
                 check_cancelled()
                 result = save(CLIPS,output,text=text,voice=voice_name,voice_id=key,emotion=emotion,mode=options[0][0],seconds=seconds,
-                              settings=opts,requested_mode=mode,model=model,playback=playback)
+                              settings=opts,requested_mode=mode,model=model,playback=playback,emotion_ranges=emotion_ranges or [])
                 outcome=dict(id=task_id,status='done',clip=result['id'])
                 CURRENT.clear()
                 record_outcome(task_id,outcome)
@@ -1245,6 +1272,11 @@ def join_dialog(fields):
                     seconds=seconds,voice_id='',voice='',emotion='')
 
 STATIC = {
+    '/sfx-layers.js': ('sfx-layers.js','text/javascript; charset=utf-8'),
+    '/sfx-render.js': ('sfx-render.js','text/javascript; charset=utf-8'),
+    '/sfx-layers.css': ('sfx-layers.css','text/css; charset=utf-8'),
+    '/master.js': ('master.js','text/javascript; charset=utf-8'),
+    '/song-audio.js': ('song-audio.js','text/javascript; charset=utf-8'),
     '/sfx.js': ('sfx.js','text/javascript; charset=utf-8'),
     '/sfx.css': ('sfx.css','text/css; charset=utf-8'),
     '/mix.js': ('mix.js','text/javascript; charset=utf-8'),
@@ -1262,6 +1294,8 @@ STATIC = {
     '/style.css': ('style.css','text/css; charset=utf-8'),
     '/modes.js': ('modes.js','text/javascript; charset=utf-8'),
     '/studio.js': ('studio.js','text/javascript; charset=utf-8'),
+    '/speech.js': ('speech.js','text/javascript; charset=utf-8'),
+    '/speech.css': ('speech.css','text/css; charset=utf-8'),
     '/i18n.js': ('i18n.js','text/javascript; charset=utf-8'),
     '/app.js': ('app.js','text/javascript; charset=utf-8'),
 }
@@ -1310,6 +1344,43 @@ class Handler(BaseHTTPRequestHandler):
         if size>maximum: raise Problem('File or text too large.',413)
         return size
 
+    def receive_audio(self, dst, remaining, header=b''):
+        with dst.open('wb') as audio:
+            audio.write(header)
+            while remaining:
+                chunk = self.rfile.read(min(remaining, 256*1024))
+                if not chunk: raise Problem('Incomplete request.')
+                audio.write(chunk)
+                remaining -= len(chunk)
+
+    def save_audio(self, model, original=None):
+        layers = model == 'layers'
+        limit = 120 if layers else 600
+        size = self.body_size(44 + limit * 48000 * (6 if original else 4))
+        name = unquote(self.headers.get('X-Neustimme-Name',''), errors='strict').strip()
+        if not 1 <= len(name) <= 80 or not name.isprintable():
+            raise Problem('Enter a name with up to 80 characters.')
+        header = self.rfile.read(min(size,44))
+        try:
+            seconds, bits = mix_encode.check_pcm(header, size, limit, (44100,48000) if layers else (48000,),
+                                                 (16,24) if original else (16,))
+        except ValueError as exc:
+            raise Problem('Invalid mix audio.') from exc
+        mode = 'sfx' if layers else 'music'
+        settings = dict(name=name,loop=False) if layers else dict(name=name,duration=seconds,lyrics='')
+        with tempfile.TemporaryDirectory(dir=DATA) as d:
+            result = Path(d)/'result.wav'
+            self.receive_audio(result,size-44,header)
+            with WRITE:
+                if original:
+                    source = song_path(original)
+                    with source.open('rb') as audio:
+                        if source.stat().st_size != size or audio.read(44) != header:
+                            raise Problem('Invalid mix audio.')
+                    settings['original'] = original
+                return save(CLIPS,result,mode=mode,playback=mode,model=model,settings=settings,
+                            name=name,text=name,voice_id='',voice='',seconds=seconds,bits=bits,device='cpu')
+
     def encode_mix(self, fmt):
         # Spool the browser mix in bounded chunks. No project names or paths enter the codec.
         remaining = self.body_size(mix_encode.MAX_BYTES)
@@ -1318,12 +1389,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             with tempfile.TemporaryDirectory(dir=DATA) as d:
                 src, dst = Path(d)/'mix.wav', Path(d)/('mix.'+fmt)
-                with src.open('wb') as audio:
-                    while remaining:
-                        chunk = self.rfile.read(min(remaining, 256*1024))
-                        if not chunk: raise Problem('Incomplete request.')
-                        audio.write(chunk)
-                        remaining -= len(chunk)
+                self.receive_audio(src,remaining)
                 result = sp.run([sys.executable, '-I', '-X', 'utf8', ROOT/'mix_encode.py', src, dst, fmt],
                                 timeout=240, stderr=sp.DEVNULL)
                 if result.returncode == 1: raise Problem('Invalid mix audio.')
@@ -1431,6 +1497,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200,(ROOT/'web'/filename).read_bytes(),mime)
             if p=='/favicon.ico': return self.send(204,b'','image/x-icon')
             if p=='/api/models': return self.json(model_state())
+            if p=='/api/pronunciations':
+                with WRITE: result = speech.load_dictionary(DATA)
+                return self.json(result)
             if p=='/api/music': return self.json(music.state())
             if p=='/api/sfx': return self.json(sfx.state())
             if p=='/api/monitor': return self.stream()
@@ -1458,6 +1527,11 @@ class Handler(BaseHTTPRequestHandler):
             mime = self.headers.get_content_type()
             match = re.fullmatch(r'/api/mix/(mp3|flac)',p)
             if match and mime=='audio/wav': return self.encode_mix(match[1])
+            if mime=='audio/wav':
+                if p=='/api/layers': return self.json(self.save_audio('layers'),201)
+                if p=='/api/music/import': return self.json(self.save_audio('recording'),201)
+                master = re.fullmatch(r'/api/music/master/('+ID+r')',p)
+                if master: return self.json(self.save_audio('master',master[1]),201)
             if p=='/api/sfx' and mime=='application/json':
                 fields=json.loads(self.body(256))
                 if fields=={'action':'pause'}:
@@ -1511,6 +1585,10 @@ class Handler(BaseHTTPRequestHandler):
                     fields = parse_form(self.headers['Content-Type'], self.body(MAX_AUDIO+32768))
                 else: raise Problem('Select a file.')
                 return self.json(upload(fields,match.group(1) if match else None),200 if match else 201)
+            if p=='/api/pronunciations' and mime=='application/json':
+                fields=json.loads(self.body(256*1024))
+                with WRITE: result = speech.save_dictionary(DATA, fields)
+                return self.json(result)
             if p=='/api/models' and mime=='application/json':
                 fields=json.loads(self.body(256))
                 if not isinstance(fields,dict): raise Problem('Invalid input.')
@@ -1540,7 +1618,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self.connection.settimeout(45)
             self.route()
-        except (Problem, mix_projects.ProjectError) as e: self.json({'error':str(e)},e.status)
+        except (Problem, mix_projects.ProjectError, speech.SpeechError) as e: self.json({'error':str(e)},e.status)
         except (BrokenPipeError,ConnectionResetError): pass
         except (ValueError,RecursionError): self.json({'error':'Invalid input.'},400)
         except sp.TimeoutExpired: self.json({'error':'Time limit reached. Try a shorter script.'},504)

@@ -37,6 +37,20 @@ def _writer(destination, info):
     return lib, handle
 
 
+def check_pcm(header, size, seconds, rates=(RATE,), depths=(16,)):
+    """Only accept the editor's exact stereo PCM layout, with no trailing chunks."""
+    for rate in rates:
+        for bits in depths:
+            frame = bits // 4
+            data = size - 44
+            if not 0 < data <= seconds * rate * frame or data % frame:
+                continue
+            if header == struct.pack('<4sI8sIHHIIHH4sI', b'RIFF', size - 8, b'WAVEfmt ', 16,
+                                     1, 2, rate, rate * frame, frame, bits, b'data', data):
+                return data / (rate * frame), bits
+    raise ValueError('Invalid mix header.')
+
+
 def encode(source: Path, destination: Path, format: str):
     if format not in FORMATS:
         raise ValueError('Invalid export format.')
@@ -47,10 +61,7 @@ def encode(source: Path, destination: Path, format: str):
             raise ValueError('Invalid mix size.')
         # Only accept the mixer's canonical header. No user-supplied container
         # or metadata reaches the native codec.
-        header = struct.pack('<4sI8sIHHIIHH4sI', b'RIFF', size - 8, b'WAVEfmt ', 16,
-                             1, 2, RATE, RATE * FRAME_BYTES, FRAME_BYTES, 16, b'data', remaining)
-        if audio.read(44) != header:
-            raise ValueError('Invalid mix header.')
+        check_pcm(audio.read(44), size, 1800)
         info = Info(rate=RATE, channels=2, format=FORMATS[format])
         samples = (c.c_short * (2 * 16384))()
         lib, handle = _writer(destination, info)
