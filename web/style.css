@@ -117,8 +117,19 @@ select:hover{border-color:var(--dim2)}
 #advanced{font-size:13px;justify-content:flex-start;min-height:42px}
 #advanced svg{width:16px}
 #advanced svg:last-child{margin-left:auto;color:var(--dim)}
-.current{grid-area:player;padding-top:18px;padding-bottom:18px}
+.current{grid-area:player;padding-top:18px;padding-bottom:18px;container-type:inline-size}
 .current h2{font-size:16px}
+.playerHeader{flex-wrap:wrap}
+.playbackVolume{margin-left:auto;display:flex;align-items:center;gap:8px}
+.playbackVolume input{width:clamp(90px,18cqi,145px);min-width:0;margin:0;height:28px}
+.playbackVolume output{min-width:6ch;text-align:center;padding:1px 5px}
+#mute{padding:6px;color:var(--accent)}
+#saveCurrent{margin-left:10px}
+@container (max-width:510px){
+ .playbackVolume{order:1;width:100%}
+ .playbackVolume input{flex:1}
+ #saveCurrent{margin-left:auto}
+}
 .deck{gap:18px;margin:9px 0 3px}
 .round{border-radius:50%;width:45px;height:45px;background:var(--accentbg);color:var(--accent);flex-shrink:0}
 .round svg{fill:currentColor;stroke-width:1.2}

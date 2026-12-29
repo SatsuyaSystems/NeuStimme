@@ -112,6 +112,31 @@ input.onkeydown=e=>{
 // One shared player. Read the actual PCM samples from the local 16-bit mono WAV.
 let current=null, peaks=[], pendingWave=null;
 const track=$("track");
+// Listening level stays separate from the settings sent to the speech engine.
+const volume=$("volume"), mute=$("mute");
+let lastVolume=clamp(Number(recalled("volume")) || 100,1,100);
+function setPlaybackVolume(percent) {
+  if (percent>0) lastVolume=percent;
+  volume.value=percent;
+  const label=percent+"%";
+  volume.style.setProperty("--fill",label);
+  volume.setAttribute("aria-valuetext",label);
+  $("volumeValue").textContent=label;
+  mute.title=percent ? t("Mute") : t("Unmute");
+  mute.setAttribute("aria-label",mute.title);
+  symbol(mute,percent ? "volume" : "muted");
+  track.volume=preview.volume=percent/100;
+  if (livePreview) {
+    const {gain,context}=livePreview;
+    gain.gain.setTargetAtTime(track.volume,context.currentTime,.01);
+  }
+  remember("volume",String(lastVolume));
+  remember("muted",percent ? "no" : "yes");
+}
+volume.oninput=()=>setPlaybackVolume(volume.valueAsNumber);
+mute.onclick=()=>setPlaybackVolume(volume.valueAsNumber ? 0 : lastVolume);
+setPlaybackVolume(recalled("muted")==="yes" ? 0 : lastVolume);
+
 function syncButtons(){
   for(const node of document.querySelectorAll(".clip")){
     const chosen=node.dataset.id===current?.id;

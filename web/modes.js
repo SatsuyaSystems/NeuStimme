@@ -83,9 +83,12 @@ function prepareLive(id) {
   previewFailed = false;
   try {
     const context = new AudioContext();
+    const gain = context.createGain();
+    gain.gain.value = track.volume;
+    gain.connect(context.destination);
     const saved = Number(recalled("liveBuffer."+chosenModel));
     const target = saved>=.65 && saved<=4 ? saved : 1.4;
-    const session = livePreview = {id, context, target, controller:new AbortController()};
+    const session = livePreview = {id, context, gain, target, controller:new AbortController()};
     context.resume().catch(()=>{ if (livePreview === session) previewUnavailable(); });
     $("liveStatus").textContent = t("Buffering …");
     $("bufferLevel").value = 0;
@@ -140,7 +143,7 @@ async function listenLive(id) {
     for (const buffer of queue) {
       const source = context.createBufferSource();
       source.buffer = buffer;
-      source.connect(context.destination);
+      source.connect(session.gain);
       source.start(end);
       end += buffer.duration;
     }
