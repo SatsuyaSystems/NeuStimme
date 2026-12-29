@@ -1,0 +1,85 @@
+.studioSwitch{display:flex;gap:3px;padding:3px;background:var(--field);border:1px solid var(--edge);border-radius:11px}
+.studioSwitch button{padding:7px 12px;color:var(--dim);font-size:13px;gap:6px;border-radius:8px}
+.studioSwitch button:hover{color:var(--text);background:var(--soft)}
+.studioSwitch button[aria-pressed=true]{color:var(--accent);background:var(--accentbg)}
+.studioSwitch svg{width:16px;height:16px}
+.bar{gap:17px}
+.bar nav{margin-left:8px;gap:18px}
+.bar .model{white-space:nowrap}
+#status{padding-left:17px}
+.composer{grid-area:editor;display:flex;flex-direction:column;gap:12px}
+.composer .row{flex-wrap:wrap}
+.composer .modes{margin-top:auto}
+.composer .actions{margin-top:0}
+#songResident{max-width:100%;font-variant-numeric:tabular-nums}
+#songResidentInfo{overflow-wrap:anywhere}
+#music #songTitle{font-size:17px;font-weight:550;border:0;border-bottom:1px solid var(--edge);border-radius:0;background:transparent;padding:7px 0 11px}
+#songPrompt,#songWords{font-size:16px;line-height:1.55;min-height:110px}
+.songType .modeChoices{margin:2px 0}
+.songType button{padding:0 12px;height:34px}
+#songCount{font:12px var(--mono);color:var(--dim)}
+#songCount.over,.warning{color:var(--red)}
+#lyricBlock{display:flex;flex-direction:column;gap:10px;flex:auto}
+#songWords{flex:auto}
+#makeSong{margin-left:auto}
+#music .controls{justify-content:flex-start;gap:16px}
+#musicModel{width:100%;justify-content:space-between;font-size:13px;background:var(--field);padding:11px}
+#musicModel strong{white-space:normal;overflow-wrap:anywhere;flex:auto;text-align:left;color:var(--accent)}
+#music .controls .meta{margin-top:5px;font-size:12px}
+#music .modeChoices button{font-size:13px}
+#music .controls input[type=number],#music .controls select{height:40px;padding:7px 10px;margin-top:6px;font-size:14px;appearance:auto}
+.songFields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#music .toggle{cursor:pointer}
+#music .toggle:has(input:disabled),#music .toggle input:disabled{cursor:default}
+#music .toggle input{margin:0}
+.trackOptions{border-top:1px solid var(--edge);padding-top:15px}
+#singerLabel,#trackSetup{margin-top:12px}
+#musicCatalog{width:min(565px,94%)}
+#musicVariants,#musicExtras{display:grid;gap:7px;margin:12px 0 18px}
+#musicCatalog .variant .meta{margin:2px 0 0}
+#musicProgress{color:var(--accent)}
+.songTracks{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px}
+.songTracks .link{font-size:12px}
+.clip .warning{font-size:12px;margin-top:6px}
+@media(max-width:1230px){
+  .bar .model{display:none}
+}
+@media(max-width:1040px){
+  .bar,.bar nav{gap:12px}
+  .bar nav{margin-left:0}
+  .bar nav svg{display:none}
+  .studioSwitch button{padding:6px 9px}
+}
+@media(max-width:900px){
+  .bar #status{display:none}
+}
+@media(max-width:760px){
+  .bar{flex-wrap:wrap;gap:0 9px;height:auto;padding-top:10px}
+  .bar nav{height:42px;width:100%;order:1;justify-content:center;gap:28px}
+  .bar nav svg{display:block}
+  .bar .logo{margin-right:auto}
+  .studioSwitch svg{display:none}
+  #music .composer{display:contents}
+  #music .composer>.row:first-child{margin-top:3px}
+  #music .actions{order:2}
+  #songError{order:3;margin:0}
+  #songWords{min-height:140px}
+}
+@media(max-width:480px){
+  .bar .logo svg{display:none}
+  .bar{column-gap:5px}
+  .bar nav{gap:17px}
+  .studioSwitch button{font-size:12px;padding:6px 7px}
+  .songType .modeChoices{width:100%}
+  #music .songType button{padding:0 1px;font-size:12px;white-space:normal;line-height:1.2}
+  .songType svg{display:none}
+  #songCount{margin-left:auto}
+  #makeSong{width:100%}
+}
+@media(max-width:380px){
+  .bar nav svg{display:none}
+  .bar #theme{padding:4px}
+  .bar .logo{font-size:14px}
+  .studioSwitch button{padding:6px 4px}
+  #musicCatalog .variant{flex-wrap:wrap}
+}

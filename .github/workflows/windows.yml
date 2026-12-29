@@ -3,10 +3,29 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['**.py', '**.cpp', '**.cmd', CMakeLists.txt, requirements-windows.txt, .github/workflows/windows.yml]
+    paths: ['**.py', '**.cpp', '**.cmd', 'web/**', CMakeLists.txt, requirements-windows.txt, .github/workflows/windows.yml]
 permissions:
   contents: read
 jobs:
+  music:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check browser scripts
+        run: |
+          foreach ($script in (Get-ChildItem web -Filter *.js)) {
+            node --check $script.FullName
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - run: 'python -m pip install --only-binary=:all: -r requirements-windows.txt'
+      - name: Test music setup, worker lifecycle, generation protocol and queue without GPU weights
+        run: python -I -X utf8 -m unittest discover -s tests -p "test_music*.py"
   native:
     runs-on: windows-2022
     timeout-minutes: 40
@@ -20,11 +39,6 @@ jobs:
       - name: Build native executables and verify model
         shell: cmd
         run: call install.cmd --backend cpu
-      - name: Check browser scripts
-        run: |
-          node --check web/i18n.js
-          node --check web/app.js
-          node --check web/studio.js
       - name: Test local API, audio, CPU synthesis and profile encoding
         shell: cmd
         run: .venv\Scripts\python.exe -X utf8 tests\smoke.py --synthesize --test-download

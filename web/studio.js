@@ -109,7 +109,7 @@ input.onkeydown=e=>{
   if((e.ctrlKey||e.metaKey)&&e.key==="Enter"&&!$("generate").disabled){e.preventDefault();$("studio").requestSubmit()}
 };
 
-// One shared player. Read the actual PCM samples from the local 16-bit mono WAV.
+// One shared player. Speech uses 16-bit mono, ACE exports 24-bit stereo.
 let current=null, peaks=[], pendingWave=null;
 const track=$("track");
 // Listening level stays separate from the settings sent to the speech engine.
@@ -174,7 +174,7 @@ function selectTrack(clip) {
   }
   track.src=clip.url;
   $("saveCurrent").href=clip.url+"?download=1";
-  $("trackInfo").textContent=clip.mode==="dialog"?clip.name:[voiceName(clip),moods[clip.emotion]||"Neutral",modeNames[clip.mode]].join(" · ");
+  $("trackInfo").textContent=clip.mode==="music"?musicUI.title(clip):clip.mode==="dialog"?clip.name:[voiceName(clip),moods[clip.emotion]||"Neutral",modeNames[clip.mode]].join(" · ");
   $("trackInfo").title=clip.text;
   $("seek").value=0;
   pendingWave=new AbortController();
@@ -185,6 +185,7 @@ function selectTrack(clip) {
     const bins = Math.min(750,Math.floor(size/2));
     const values = new Array(bins).fill(0);
     const reader = response.body.getReader();
+    const bytes=clip.bits===24 ? 3 : 2;
     let offset = -44, low = 0;
     while(true) {
       const {value,done} = await reader.read();
@@ -192,7 +193,9 @@ function selectTrack(clip) {
       if (done) break;
       for(let i=0;i<value.length;i++,offset++){
         if (offset<0) continue;
-        if (!(offset&1)) {low=value[i];continue;}
+        // Use the two most significant bytes of each signed little-endian sample.
+        if (offset%bytes===bytes-2) low=value[i];
+        if (offset%bytes!==bytes-1) continue;
         const bin = Math.floor((offset-1)*bins/size);
         const amplitude = Math.abs(((value[i]<<24)>>16)+low)/32768;
         if(amplitude>values[bin]) values[bin]=amplitude;
@@ -412,5 +415,7 @@ async function fetchModels(payload){
 $("openModels").onclick=()=>{$("models").showModal();fetchModels()};
 choosePlayback(recalled("playback"),true);
 modified();
-startStudio();
-connect();
+document.addEventListener("DOMContentLoaded",()=>{
+  startStudio();
+  connect();
+});

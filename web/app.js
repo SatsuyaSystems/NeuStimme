@@ -131,10 +131,31 @@ function voiceInfo() {
 }
 function deviceInfo() {
   const gpu = state.device || "";
+  const music = !$("music").hidden;
   const available = state.free_mb != null ? memory.format(state.free_mb/1024) + t(" GiB VRAM free") : "";
-  $("device").textContent = mode.value === "cpu" || state.cpu_only ? t("Processing on the CPU.")
+  $("device").textContent = !music && (mode.value === "cpu" || state.cpu_only) ? t("Processing on the CPU.")
     : [gpu.replace(/^NVIDIA (GeForce )?/,"").replace(/ Laptop GPU$/," Laptop"),available].filter(Boolean).join(" · ");
 }
+function openWorkspace(id) {
+  const music = id==="music";
+  for (const panel of ["studio","music","dialogEditor"]) $(panel).hidden=panel!==id;
+  $(id).append($("player"));
+  $("openStudio").setAttribute("aria-pressed",String(id==="studio"));
+  $("openDialog").setAttribute("aria-pressed",String(id==="dialogEditor"));
+  $("openSpeech").setAttribute("aria-pressed",String(!music));
+  $("openMusic").setAttribute("aria-pressed",String(music));
+  $("speechBadge").hidden=music;
+  $("musicBadge").hidden=!music;
+  $("audioFormat").textContent=music?t("48 kHz · 24-bit · Stereo"):t("44.1 kHz · 16-bit · Mono");
+  try {sessionStorage.setItem("neustimme.workspace",id)} catch {}
+  document.dispatchEvent(new Event("workspace"));
+  showState();
+}
+$("openStudio").onclick=()=>openWorkspace("studio");
+$("openDialog").onclick=()=>openWorkspace("dialogEditor");
+$("openMusic").onclick=()=>openWorkspace("music");
+$("openSpeech").onclick=()=>openWorkspace("studio");
+
 function showState() {
   const busy = generating || state.busy || releasing;
   drawModes();
@@ -153,6 +174,7 @@ function showState() {
     button.disabled=previewOnly || (busy && (button.id==="deleteVoice" || button.closest(".voiceItem")!==null));
   }
   deviceInfo();
+  if (!$("music").hidden) musicUI.update();
 }
 function choose(id) {
   voice.value = state.voices.some(item => item.id === id) ? id : "";
@@ -182,21 +204,24 @@ function card(item, isVoice) {
       input.focus();
     };
   } else {
-    const isDialog = item.mode==="dialog";
+    const isDialog = item.mode==="dialog", song=item.mode==="music";
     restore.hidden = isDialog;
-    title.textContent = isDialog ? item.name : [voiceName(item), moods[item.emotion] || "Neutral"].join(" · ");
+    title.textContent = song ? musicUI.title(item) : isDialog ? item.name : [voiceName(item), moods[item.emotion] || "Neutral"].join(" · ");
     const stamp = new Date(item.created);
     const sub = document.createElement("span");
-    const info = isDialog ? [t("Dialogue")] : [item.model||"Q4_K_M",playbackNames[item.playback]||"Standard",modeNames[item.mode]];
+    const info = song ? musicUI.info(item) : isDialog ? [t("Dialogue")] : [item.model||"Q4_K_M",playbackNames[item.playback]||"Standard",modeNames[item.mode]];
     sub.textContent = [...info,length, Number.isNaN(stamp.getTime()) ? "" : dates.format(stamp)]
       .filter(Boolean).join(" · ");
     title.append(sub);
     description.textContent = item.text;
     description.title=item.text;
     node.querySelector(".download").href = item.url+"?download=1";
+    if(song) musicUI.tracks(node,item);
     node.querySelector(".listen").onclick = () => playItem(item);
     restore.onclick = () => {
+      if(song) return musicUI.restore(item);
       if (input.value.trim() && input.value !== item.text && !window.confirm(t("Replace the current text?"))) return;
+      openWorkspace("studio");
       const match = state.voices.find(v => v.id === item.voice_id);
       choose(match?.id);
       input.value = item.text;
@@ -328,10 +353,10 @@ $("studio").onsubmit = async event => {
   const text = input.value.trim();
   if (!generating) stopAudio();
   try {
-    const result = await enqueueSpeech({
+    const result = await enqueueJob({
       playback, text, model:chosenModel, voice:voice.value, emotion:emotion.value, mode:mode.value, settings:{...settings}
     });
-    if (track.paused && $("dialogEditor").hidden) {
+    if (track.paused && !$("studio").hidden) {
       selectTrack(result);
       if (input.value.trim()===text && document.activeElement!==input)
         $("player").scrollIntoView({block:"nearest"});
@@ -363,11 +388,13 @@ function confirmDelete(item, isVoice) {
   $("question").textContent = isVoice ? t("Delete voice?") : t("Delete recording?");
   $("confirmText").textContent = isVoice
     ? t("Permanently delete the recording, transcript and voice profile for “") + item.name + t("”? Your generated recordings will remain in history.")
-    : t("This permanently deletes the WAV file and its history entry.");
+    : item.tracks?.length ? t("This deletes the song, its separate tracks and its history entry.") :
+      t("This permanently deletes the WAV file and its history entry.");
   showMessage("deleteError");
   $("confirm").showModal();
   $("remove").onclick = async () => {
     $("remove").disabled = true;
+    if (!isVoice && item.id===current?.id) selectTrack(null);
     try {
       await api("/api/" + kind + "/" + encodeURIComponent(item.id),"DELETE");
       state[kind] = state[kind].filter(v => v.id !== item.id);
@@ -380,6 +407,7 @@ function confirmDelete(item, isVoice) {
       $("confirm").close();
       await refresh();
     } catch (error) {
+      if (!isVoice && !current) selectTrack(item);
       showMessage("deleteError",error.message);
     } finally {
       $("remove").disabled = false;

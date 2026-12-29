@@ -74,6 +74,21 @@ for name in ("../file", "custom", None):
     payload = json.dumps({"action":"download", "name":name}).encode()
     call("POST","/api/models",payload,"application/json",reject=True)
 assert call("GET","/api/models")["download"]==state["download"]
+assert call("GET","/api/music")["profiles"]==state["music"]["profiles"]
+assert [item["id"] for item in state["music"]["profiles"]]==[
+    "flash","flash-int4","flash-int8","flash-bf16","step-turbo","yue2"]
+for invalid in ({"action":"install","id":"../flash"}, {"action":"download","id":"flash"}, []):
+    call("POST","/api/music",json.dumps(invalid).encode(),"application/json",reject=True)
+call("POST","/api/music",b'{"action":"stop"}',"application/json",reject=True,token=False)
+call("POST","/api/music",b'{"action":"unload"}',"application/json",reject=True,token=False)
+unloaded, _ = call("POST","/api/music",b'{"action":"unload"}',"application/json",status=202)
+assert json.loads(unloaded)["resident"] is None
+for invalid in ({"model":"acemusic-api"}, {"model":"yue2","settings":{"duration":361}},
+                {"settings":{"performance":"fast"}},
+                {"settings":{"depth":4}},{"settings":{"staged":"yes"}},{"voice":"../test"}):
+    body = dict(id=uuid.uuid4().hex,kind="music",text="Test",**invalid)
+    call("POST","/api/jobs",json.dumps(body).encode(),"application/json",reject=True)
+call("GET","/audio/clips/"+uuid.uuid4().hex+".unknown.wav",reject=True)
 assert "loaded" in state["engine"]
 call("POST","/api/unload",b"{}","application/json",token=False,reject=True)
 call("GET","/api/live/"+uuid.uuid4().hex,reject=True)

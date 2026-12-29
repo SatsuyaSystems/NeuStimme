@@ -2,9 +2,9 @@
 
 [English · Installation guide](README.md) · [Windows-Test](https://github.com/SatsuyaSystems/NeuStimme/actions/workflows/windows.yml)
 
-**Built with Fish Audio** · Lokales Sprachstudio für Windows x64 und Linux x86-64 mit [s2.cpp](https://github.com/rodrigomatta/s2.cpp) und [Fish Audio S2 Pro Q4_K_M](https://huggingface.co/rodrigomt/s2-pro-gguf).
+**Built with Fish Audio** · Lokales Sprach- und Musikstudio für Windows x64 und Linux x86-64. Für Sprache nutzt NeuStimme [s2.cpp](https://github.com/rodrigomatta/s2.cpp) und [Fish Audio S2 Pro Q4_K_M](https://huggingface.co/rodrigomt/s2-pro-gguf). Songs und Instrumentals erzeugst du optional mit [ACE Music](https://github.com/ACE-Music/ACE-Music-V1-Flash).
 
-Du kannst Stimmen speichern, Emotionen einfügen, Satzpausen, Tempo und Tonhöhe einstellen und das Ergebnis als Mono-WAV mit 44,1 kHz speichern. Die Live-Anzeige zeigt CPU, RAM, GPU und VRAM des Rechners.
+Wechsle oben zwischen **Sprache** und **[Musik](#musik)**. Du kannst Stimmen speichern, Dialoge vertonen und Sprache als Mono-WAV mit 44,1 kHz exportieren. Im Musikstudio erstellst du Songs mit eigenen Texten, KI-Texten oder rein instrumental und exportierst sie in Stereo mit 48 kHz. Die Live-Anzeige zeigt CPU, RAM, GPU und VRAM des Rechners.
 
 ## Windows 11 x64
 
@@ -89,6 +89,40 @@ Die Automatik kann bei wenig Grafikspeicher auf die CPU wechseln. Vor dem nächs
 - Unter **Dialog** kannst du bis zu 50 Zeilen anlegen, verschieben und pro Zeile Stimme, Emotion und die anschließende Pause (0–5 Sekunden) wählen. **Dialog erzeugen** berechnet fehlende Zeilen der Reihe nach und verbindet sie zu einer WAV. Lass den Tab dafür geöffnet. Der Browser speichert den aktuellen Entwurf lokal. Die Einzelaufnahmen und die fertige WAV bleiben unabhängig voneinander im Verlauf.
 - Eine geänderte Pause erfordert nur **Als WAV verbinden**. Mit **Neu erzeugen** ersetzt du eine einzelne Zeile im Entwurf. Neue Zeilen verwenden die aktuellen Studioeinstellungen. Bei gewähltem Live-Modus verwendet der Dialog Turbo.
 
+## Musik
+
+Öffne nach der Grundinstallation **Musik → Modelle** und wähle beim gewünschten Modell **Installieren**. Für eine NVIDIA-GPU mit 8 GB VRAM unter Windows 11 x64 oder Linux x86-64 starte mit **ACE Music V1 Flash · Auto**. ACE wählt die Präzision passend zur GPU. Lass den 8-GB-Modus aktiviert, damit Sprachmodell und Audiomodell nacheinander rechnen. Bei Flash kannst du mit denselben Gewichten 1–3 Durchläufe wählen. Zwei sind voreingestellt.
+
+| Musikmodell | Modellgröße auf der Festplatte, ca. | Zieldauer |
+| --- | ---: | ---: |
+| ACE Music V1 Flash · Auto | bis 10,6 GB | 1–600 s |
+| Flash · INT4 / INT8 / BF16 | 8,6 / 9,3 / 10,6 GB | 1–600 s |
+| ACE-Step 1.5 Turbo · 0.6B | 7,7 GB | 10–600 s |
+| YuE2 | 7,8 GB | 1–360 s |
+
+Plane zusätzlichen Platz für die separate Laufzeitumgebung ein. Die Modelle liegen in `models/ace/`, die Programme in `runtime/ace/`. Wenn ein Download wegen einer Zeitüberschreitung abbricht, prüfe die Verbindung und klicke beim selben Modell erneut auf **Installieren**. NeuStimme verwendet bereits gespeicherte Pakete weiter. Details zum letzten Versuch stehen in `logs/ace-setup.log`.
+
+- Beschreibe Stil, Instrumente und Stimmung. Lege die Dauer fest. Tempo (BPM) und Seed sind optional. Der Browser speichert den Entwurf lokal.
+- Wähle **Eigener Text**, **KI-Text** oder **Instrumental**. Für KI-Text benötigst du ACE-Step 1.5 Turbo. Nenne in der Beschreibung auch das Thema und die Gesangssprache. Bei Flash oder YuE2 entlädt NeuStimme ACE-Step nach dem Schreiben. Über „Text und Einstellungen übernehmen“ im Verlauf kannst du den fertigen Songtext bearbeiten.
+- Für **Spuren trennen** installiere unter **Modelle** HTDemucs (mit audio.cpp rund 95 MB). Für **Gesangsstimme** brauchst du zusätzlich SoulX-Singer SVC (1,59 GB). Beide arbeiten auf der CPU. Wähle eine gespeicherte eigene Stimme oder eine Aufnahme mit Erlaubnis.
+- Sprache und Musik teilen sich eine Warteschlange. NeuStimme gibt vor dem Wechsel zwischen Musik und Sprache den Grafikspeicher des bisherigen Modells frei. Im Verlauf findest du den Mix als Stereo-WAV mit 48 kHz und 24 Bit. Bei Spurtrennung kannst du Gesang, Schlagzeug, Bass und übrige Instrumente einzeln herunterladen. Bei Stimmwandlung bleiben auch Originalmix und gewandelte Gesangsspur verfügbar.
+
+### Musikmodi
+
+| Modus | Voreinstellung für Flash | Nach dem Song |
+|---|---|---|
+| Eco | 2 Durchläufe, 8-GB-Modus fest aktiv | Gibt den Speicher sofort frei. |
+| Standard | 2 Durchläufe | Hält die Sitzung bis zu 2 Minuten offen. |
+| Turbo | 1 Durchlauf, keine separate Partitur, schnellerer AB3-Sampler | Hält die Sitzung bis zu 10 Minuten offen und bereitet bei gestuftem Flash-Betrieb das Sprachmodell vor. |
+
+Die Zahl der Flash-Durchläufe kannst du je Modus ändern. Turbo kann den Klang und die Komposition verändern. Bei ACE-Step und YuE2 regeln die Modi vor allem, wie lange die Sitzung offen bleibt. **Entladen** gibt den Speicher vorzeitig frei. Ein Modellwechsel, andere Durchläufe oder geänderte Speichereinstellungen erfordern eine neue Sitzung. KI-Text, Spurtrennung und Stimmwandlung nutzen eigene Sitzungen, die nach dem Auftrag enden.
+
+Auf NVIDIA-GPUs nutzt Flash ohne Spurtrennung direkt die lokale ACE-Pipeline. Dadurch entfällt der zusätzliche Testsong beim Start. Im 8-GB-Modus teilen sich Sprach- und Audiomodell die GPU weiterhin nacheinander. Der erste Lauf kann durch die Kompilierung länger dauern.
+
+Für einen eigenen Vergleich installiere **Flash · Auto** und lasse die GPU während des Tests frei. Unter Linux startest du `python3 -I tests/music_benchmark.py`, unter Windows `.venv\Scripts\python.exe -I tests\music_benchmark.py`. Das Skript misst pro Modus zwei sechssekündige Instrumentals mit identischem Prompt und Seed und entfernt die Testdateien anschließend.
+
+Beachte die [Flash Community License](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE) und die jeweiligen Bedingungen für [ACE-Step](https://huggingface.co/ACE-Music/Ace-Step1.5), [YuE2](https://huggingface.co/m-a-p/YuE2-3B) und die [Zusatzmodelle](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/v0.4.3/docs/catalog/models.md).
+
 ## Abschrift mit Whisper
 
 Ziehe unter **Stimme hinzufügen** die Ränder der Wellenform auf den gewünschten Ausschnitt (1–60 Sekunden). Vorschau, **Mit Whisper transkribieren** und Speichern verwenden genau diesen Ausschnitt. Über **Stimmen → Bearbeiten** kannst du Name und Abschrift korrigieren oder die Referenz ersetzen. Wenn sich der Ton oder die Abschrift ändert, erstellt das Studio das Stimmprofil bei der nächsten Nutzung neu. Die Sprache wird automatisch erkannt. Bei kurzen Aufnahmen kannst du Deutsch oder Englisch vorgeben. Prüfe und korrigiere den Text vor dem Speichern. Du kannst ihn auch selbst eingeben.
@@ -101,6 +135,6 @@ Whisper wartet eine laufende Aufnahme ab und hat Vorrang vor neuen Aufträgen. S
 
 ## Datenschutz und Nutzungsbedingungen
 
-Der Server ist nur auf diesem Computer erreichbar. Andere lokale Benutzer könnten ebenfalls Zugriff haben. Es gibt keine Anmeldung. Gib den Dienst daher nicht im Netzwerk frei. Wenn eine schreibgeschützte Vorschau HTTP 403 meldet, nutze den Browser **auf dem Rechner mit NeuStimme**. Für ein Backup kopiere bei gestopptem Server den Ordner `data/`. Stimmen, Abschriften und Ausgaben liegen dort unverschlüsselt. Nach der Installation funktioniert die App offline.
+Der Server ist nur auf diesem Computer erreichbar. Andere lokale Benutzer könnten ebenfalls Zugriff haben. Es gibt keine Anmeldung. Gib den Dienst daher nicht im Netzwerk frei. Wenn eine schreibgeschützte Vorschau HTTP 403 meldet, nutze den Browser **auf dem Rechner mit NeuStimme**. Für ein Backup kopiere bei gestopptem Server den Ordner `data/`. Stimmen, Abschriften und Ausgaben liegen dort unverschlüsselt. Die Berechnung läuft lokal. Für die Installation weiterer Modelle und Werkzeuge brauchst du eine Internetverbindung.
 
 Das Repository enthält das Studio und die Installationsskripte. Das Setup lädt Engine und Modell separat. Beachte die [Fish Audio Research License](FISH-AUDIO-LICENSE.md), den [Hinweis](Notice.txt) und die [Originalbedingungen](https://huggingface.co/fishaudio/s2-pro/blob/main/LICENSE.md). Für kommerzielle Nutzung der Fish-Audio-Materialien ist eine separate schriftliche Erlaubnis von Fish Audio erforderlich. Für weitere Abhängigkeiten gelten deren eigene Lizenzen.

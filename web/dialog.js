@@ -1,8 +1,7 @@
 "use strict";
 
 (() => {
-  const panel = $("dialogEditor"), studio = $("studio"), tab = $("openDialog");
-  const home = document.querySelector("nav span.active"), maxLines = 50;
+  const panel = $("dialogEditor"), maxLines = 50;
   const key = rememberedKey("dialogue");
   let draft, rows = [], working = false, stopRequested = false, activeLine = null;
 
@@ -63,7 +62,7 @@
   const head = element("div","row");
   const title = element("h1","",t("Dialogue editor"));
   title.prepend(icon("list"));
-  const back = button("Back to studio","link","back",()=>open(false));
+  const back = button("Back to studio","link","back",()=>openWorkspace("studio"));
   head.append(title,back);
   const details = element("div","dlg-details");
   const name = element("input");
@@ -254,7 +253,7 @@
         activeLine = line;
         status.textContent = t("Line")+" "+(draft.lines.indexOf(line)+1)+" / "+draft.lines.length+" · "+t("Generating …");
         update();
-        result = await enqueueSpeech({...options,text:line.text.trim(),voice:line.voice,emotion:line.emotion});
+        result = await enqueueJob({...options,text:line.text.trim(),voice:line.voice,emotion:line.emotion});
         line.clip = result.id;
         save();
         if (stopRequested) {
@@ -287,37 +286,16 @@
     }
   }
 
-  function open(on) {
-    if (on && !draft) {
+  stop.hidden = true;
+  document.addEventListener("workspace",()=>{
+    if (panel.hidden) return;
+    if (!draft) {
       draft = load();
       draw();
       save();
     }
-    studio.hidden = on;
-    panel.hidden = !on;
-    (on ? panel : studio).append($("player"));
-    tab.setAttribute("aria-pressed",String(on));
-    if (home) {
-      home.tabIndex = on ? 0 : -1;
-      home.setAttribute("role",on ? "button":"presentation");
-    }
-    try {sessionStorage.setItem(key,on?"open":"closed");} catch {}
-    if (on) update();
-  }
-  tab.onclick = () => open(panel.hidden);
-  tab.setAttribute("aria-controls",panel.id);
-  tab.setAttribute("aria-pressed","false");
-  if (home) {
-    home.onclick = () => { if (!panel.hidden) open(false); };
-    home.onkeydown = e => {
-      if (!panel.hidden && ["Enter"," "].includes(e.key)) { e.preventDefault(); open(false); }
-    };
-  }
-  stop.hidden = true;
-  $("clips").addEventListener("click",event=>{
-    if (!panel.hidden && event.target.closest(".restore")) open(false);
-  },true);
+    update();
+  });
   document.addEventListener("studio-state",update);
   for (const event of ["play","pause","ended"]) track.addEventListener(event,update);
-  try { if (sessionStorage.getItem(key)==="open") open(true); } catch {}
 })();

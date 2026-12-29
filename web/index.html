@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/voices.css">
   <link rel="stylesheet" href="/performance.css">
   <link rel="stylesheet" href="/dialog.css">
+  <link rel="stylesheet" href="/music.css">
   <script defer src="/i18n.js"></script>
   <script defer src="/app.js"></script>
   <script defer src="/modes.js"></script>
@@ -16,11 +17,14 @@
   <script defer src="/studio.js"></script>
   <script defer src="/voices.js"></script>
   <script defer src="/dialog.js"></script>
+  <script defer src="/music.js"></script>
 </head>
 <body>
   <svg width="0" height="0" class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <symbol id="i-voice" viewBox="0 0 24 24"><path d="M3 10v4m4.5-9v14M12 2v20m4.5-15v10M21 9v6"/></symbol>
+      <symbol id="i-turbo" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></symbol>
+      <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l12-3v13M9 9l12-3"/><ellipse cx="5.5" cy="18.5" rx="3.5" ry="2.8"/><ellipse cx="17.5" cy="15.5" rx="3.5" ry="2.8"/></symbol>
       <symbol id="i-add" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
       <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
       <symbol id="i-person" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-1a7 6 0 0 1 14 0v1M17 7q3 3 0 6m3-9q5 6 0 12"/></symbol>
@@ -59,11 +63,16 @@
   <header class="top">
     <div class="wrap bar">
       <div class="logo"><svg aria-hidden="true"><use href="#i-voice"/></svg>NeuStimme</div>
-      <nav><span class="active"><svg aria-hidden="true"><use href="#i-sliders"/></svg>Studio</span>
-      <button type="button" id="openDialog"><svg aria-hidden="true"><use href="#i-list"/></svg>Dialogue</button>
+      <nav><button type="button" id="openStudio" aria-pressed="true" aria-controls="studio"><svg aria-hidden="true"><use href="#i-sliders"/></svg>Studio</button>
+      <button type="button" id="openDialog" aria-pressed="false" aria-controls="dialogEditor"><svg aria-hidden="true"><use href="#i-list"/></svg>Dialogue</button>
       <button id="manage"><svg aria-hidden="true"><use href="#i-person"/></svg>Voices <span class="count" id="voiceCount">0</span></button></nav>
       <div class="spacer"></div>
-      <span class="model">Fish Audio S2 Pro <span id="modelBadge">Q4_K_M</span></span>
+      <span class="model" id="speechBadge">Fish Audio S2 Pro <span id="modelBadge">Q4_K_M</span></span>
+      <span class="model" id="musicBadge" hidden></span>
+      <div class="studioSwitch" role="group" aria-label="Studio mode">
+        <button type="button" id="openSpeech" aria-pressed="true" aria-controls="studio dialogEditor"><svg aria-hidden="true"><use href="#i-voice"/></svg>Speech</button>
+        <button type="button" id="openMusic" aria-pressed="false" aria-controls="music"><svg aria-hidden="true"><use href="#i-music"/></svg>Music</button>
+      </div>
       <span id="status" role="status">Connecting …</span>
       <select id="language" aria-label="Language" title="Language"><option value="en" lang="en">EN</option><option value="de" lang="de">DE</option></select>
       <button id="theme" class="icon" title="Light theme" aria-label="Light theme"><svg aria-hidden="true"><use href="#i-sun"/></svg></button>
@@ -92,6 +101,96 @@
       </div>
     </template>
     <section id="dialogEditor" hidden></section>
+    <form class="workspace" id="music" hidden>
+      <section class="panel composer">
+        <div class="row"><h1><svg aria-hidden="true"><use href="#i-music"/></svg>Song studio</h1>
+          <button type="button" class="link" id="songExample"><svg aria-hidden="true"><use href="#i-spark"/></svg>Try an example</button>
+        </div>
+        <input id="songTitle" maxlength="80" placeholder="Song title (optional)" aria-label="Song title">
+        <label for="songPrompt">Describe the sound</label>
+        <textarea id="songPrompt" rows="4" maxlength="4075" required placeholder="Genre, instruments, mood and voice …"></textarea>
+        <div class="row songType">
+          <div class="modeChoices" role="group" aria-label="Song type">
+            <button type="button" id="withVocals" aria-pressed="true"><svg aria-hidden="true"><use href="#i-mic"/></svg>My lyrics</button>
+            <button type="button" id="autoWords" aria-pressed="false"><svg aria-hidden="true"><use href="#i-spark"/></svg>Auto lyrics</button>
+            <button type="button" id="instrumental" aria-pressed="false"><svg aria-hidden="true"><use href="#i-music"/></svg>Instrumental</button>
+          </div>
+          <output id="songCount" for="songPrompt songWords"></output>
+        </div>
+        <div id="lyricBlock">
+          <div class="row"><label for="songWords">Lyrics</label>
+            <div class="tagbuttons">
+              <button type="button" data-section="Verse">Verse</button>
+              <button type="button" data-section="Chorus">Chorus</button>
+              <button type="button" data-section="Bridge">Bridge</button>
+            </div>
+          </div>
+          <textarea id="songWords" maxlength="4075" rows="6" required placeholder="Write the words to sing, one line at a time."></textarea>
+        </div>
+        <p id="instrumentalHint" class="meta" hidden>Only the description is sent. Your lyrics stay in the draft.</p>
+        <p id="writerHint" class="meta" hidden>ACE-Step Turbo writes lyrics locally before the song is generated. Include the theme and singing language in the description. Reuse the song from history to edit its lyrics.</p>
+        <div class="modes">
+          <div class="row">
+            <h3 id="songModeTitle">Generation mode</h3>
+            <div class="resident" id="songResident" hidden>
+              <span id="songResidentInfo"></span>
+              <button type="button" class="link" id="unloadMusic">Unload</button>
+            </div>
+          </div>
+          <div class="modeChoices" role="group" aria-labelledby="songModeTitle" aria-describedby="songModeHint">
+            <button type="button" data-performance="eco" aria-pressed="false">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 3C14 7 6 3 4 12a7 7 0 0 0 8 8c8-1 10-10 8-17ZM3 21l11-11"/></svg>Eco
+            </button>
+            <button type="button" data-performance="standard" aria-pressed="true">
+              <svg aria-hidden="true"><use href="#i-voice"/></svg>Standard
+            </button>
+            <button type="button" data-performance="turbo" aria-pressed="false">
+              <svg aria-hidden="true"><use href="#i-turbo"/></svg>Turbo
+            </button>
+          </div>
+          <p class="meta" id="songModeHint" aria-live="polite"></p>
+        </div>
+        <div class="actions">
+          <span class="meta" id="songSaved"></span>
+          <button type="submit" class="primary" id="makeSong" disabled><svg aria-hidden="true"><use href="#i-music"/></svg><span>Generate music</span></button>
+        </div>
+        <p class="error" role="alert" id="songError" hidden></p>
+      </section>
+      <section class="panel controls">
+        <div class="row"><h2><svg aria-hidden="true"><use href="#i-sliders"/></svg>Music settings</h2>
+          <button class="link" type="button" id="musicModels">Models</button></div>
+        <div>
+          <button class="outline" type="button" id="musicModel"><svg aria-hidden="true"><use href="#i-chip"/></svg><strong></strong><svg aria-hidden="true"><use href="#i-right"/></svg></button>
+          <p class="meta" id="musicHint" role="status"></p>
+        </div>
+        <div id="depthBlock">
+          <h3 id="depthLabel">Flash passes</h3>
+          <div class="modeChoices" role="group" aria-labelledby="depthLabel" aria-describedby="depthHint">
+            <button type="button" data-depth="1">Fast</button>
+            <button type="button" data-depth="2">Balanced</button>
+            <button type="button" data-depth="3">Quality</button>
+          </div>
+          <p class="meta" id="depthHint"></p>
+        </div>
+        <div class="songFields">
+          <label><span>Length (s)</span><input id="songLength" type="number" min="1" max="600" value="60" required></label>
+          <label><span>Tempo (BPM)</span><input id="songTempo" type="number" min="30" max="300" placeholder="Auto"></label>
+        </div>
+        <label><span>Seed</span><input id="songSeed" type="number" min="0" max="4294967295" placeholder="Random"></label>
+        <div>
+          <label class="toggle"><input id="songStaged" type="checkbox" aria-describedby="stagedHint" checked>8 GB mode</label>
+          <p class="meta" id="stagedHint"></p>
+        </div>
+        <div class="trackOptions">
+          <label class="toggle"><input id="songStems" type="checkbox">Separate tracks</label>
+          <p class="meta">Vocals, drums, bass and other instruments as WAV files.</p>
+          <label for="singer" id="singerLabel">Singing voice</label>
+          <select id="singer"></select>
+          <p class="meta" id="singerHint"></p>
+          <button class="link" type="button" id="trackSetup">Install track tools</button>
+        </div>
+      </section>
+    </form>
     <form class="workspace" id="studio">
       <section class="panel editor">
         <div class="row"><h1><svg aria-hidden="true"><use href="#i-type"/></svg><label for="text">Script</label></h1>
@@ -120,7 +219,7 @@
               <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/></svg>Standard
             </button>
             <button type="button" data-playback="turbo" aria-pressed="false">
-              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></svg>Turbo
+              <svg aria-hidden="true"><use href="#i-turbo"/></svg>Turbo
             </button>
             <button type="button" data-playback="live" aria-pressed="false">
               <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M8 7a6.4 6.4 0 0 0 0 10M16 7a6.4 6.4 0 0 1 0 10M5 4a10.6 10.6 0 0 0 0 16M19 4a10.6 10.6 0 0 1 0 16"/></svg>Live
@@ -192,7 +291,7 @@
         </div>
       </section>
     </form>
-    <div class="deviceLine"><span id="device"></span><span>44.1 kHz · 16-bit · Mono</span></div>
+    <div class="deviceLine"><span id="device"></span><span id="audioFormat">44.1 kHz · 16-bit · Mono</span></div>
     <p class="error" role="alert" id="err" hidden></p>
     <section class="history" aria-labelledby="historyTitle">
       <div class="row"><h2 id="historyTitle"><svg aria-hidden="true"><use href="#i-clock"/></svg>History <span class="count" id="clipCount">0</span></h2>
@@ -202,6 +301,16 @@
     </section>
     <footer>Built with Fish Audio <span>·</span> Recordings and generated audio stay on this device.</footer>
   </main>
+  <dialog id="musicCatalog" aria-labelledby="musicHead">
+    <div class="row"><h2 id="musicHead">Music models</h2><button class="icon" aria-label="Close" data-close><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <p class="description">Start with Flash Auto for your GPU. The Flash variants share the audio models. Sizes are estimates for weights only. The Python environment needs extra space.</p>
+    <p class="meta" id="musicProgress" role="status"></p>
+    <p class="error" id="musicSetupError" role="alert" hidden></p>
+    <div id="musicVariants"></div>
+    <h3 id="toolHead">Track tools · CPU</h3>
+    <div id="musicExtras"></div>
+    <p class="meta">Windows x64 and Linux x86-64 with a compatible GPU. Setup downloads ACE Music, dependencies and model files. Generation runs locally.</p>
+  </dialog>
   <dialog id="models" aria-labelledby="modelHead">
     <div class="row"><h2 id="modelHead">Speech model</h2><button class="icon" aria-label="Close" data-close><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <p class="description">Larger models preserve more detail and need more memory. GPU estimates vary with the text and settings. Automatic mode can use the CPU.</p>
@@ -222,7 +331,7 @@
         <option value="30">30 min</option><option value="60">60 min</option>
       </select>
     </div>
-    <p class="meta">Applies to Turbo and Live in all tabs. Whisper takes priority when memory is low.</p>
+    <p class="meta">Applies to Turbo and Live speech in all tabs. Whisper takes priority when memory is low.</p>
     <div class="row benchmarkHeader"><h3>Hardware benchmark</h3><span id="perfModel" class="count"></span></div>
     <p class="description">Test Turbo and Live locally with a short sample and a random voice. Your script and history stay unchanged. CPU tests can take several minutes.</p>
     <div id="perfWorking" hidden><span>Measuring speed …</span><span id="perfTime"></span></div>

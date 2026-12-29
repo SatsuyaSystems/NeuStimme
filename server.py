@@ -18,11 +18,18 @@ import threading
 import time
 import uuid
 import wave
+from contextlib import contextmanager
 from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent
+# The launchers use python -I. Import siblings only from the actual application folder.
+sys.path.insert(0, str(ROOT))
+import music
+import music_setup
+import music_tools
+
 DATA = Path(os.environ.get("NEUSTIMME_DATA", ROOT / "data")).resolve()
 VOICES, CLIPS = DATA / 'voices', DATA / 'clips'
 PORT = int(os.environ.get("NEUSTIMME_PORT", "7860"))
@@ -56,6 +63,7 @@ CURRENT = {}
 PENDING = {}  # FIFO insertion order, one copy of each validated job.
 QUEUE_CHANGED = threading.Condition(WRITE)
 FINISHED = {}  # Only job IDs, clip IDs and safe errors. No text or audio here.
+READERS = {}  # Count open WAV streams, including individual tracks of a song.
 CANCEL = threading.Event()
 ID = r'[0-9a-f]{32}'
 NOT_FOUND = 'Entry not found.'
@@ -256,9 +264,34 @@ def save(folder, audio, **fields):
     draft = audio.with_suffix('.json')
     draft.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding='utf-8')
     with WRITE:
-        audio.replace(folder / (key+'.wav'))
-        draft.replace(folder / (key+'.json'))
+        # Publish metadata last, so a partially saved mix is never visible.
+        files = [(audio.parent/(track+'.wav'), folder/f'{key}.{track}.wav')
+                 for track in fields.get('tracks', [])]
+        files.append((audio, folder / (key+'.wav')))
+        try:
+            for source, target in files:
+                source.replace(target)
+            draft.replace(folder / (key+'.json'))
+        except OSError:
+            for _, target in files: target.unlink(missing_ok=True)
+            raise
     return record
+
+@contextmanager
+def open_audio(kind, key):
+    entry = (kind, key.partition('.')[0])
+    with WRITE:
+        path = DATA / kind / (key+'.wav')
+        if not path.is_file(): raise Problem(NOT_FOUND,404)
+        audio = path.open('rb')
+        READERS[entry] = READERS.get(entry,0)+1
+    try:
+        with audio:
+            yield audio
+    finally:
+        with WRITE:
+            READERS[entry] -= 1
+            if not READERS[entry]: del READERS[entry]
 
 def remove(kind, key):
     with WRITE:
@@ -266,7 +299,12 @@ def remove(kind, key):
             raise Problem(BUSY, 409)
         folder = DATA / kind
         if not (folder / (key+'.json')).is_file(): raise Problem(NOT_FOUND,404)
-        for ext in ('.json', '.wav', '.s2voice'):
+        if WINDOWS and (kind,key) in READERS:
+            raise Problem('Finish playback or downloads before deleting this recording.',409)
+        if kind == 'clips':
+            for track in music.TRACKS:
+                (folder / f'{key}.{track}.wav').unlink(missing_ok=True)
+        for ext in ('.wav', '.s2voice', '.json'):
             (folder / (key+ext)).unlink(missing_ok=True)
     return {'ok':True}
 
@@ -312,6 +350,7 @@ def transcribe(raw, language):
     try:
         with LOCK:
             try:
+                music.RESIDENT.stop()
                 RESIDENT.suspend()
                 return recognize(raw,language)
             finally:
@@ -820,6 +859,7 @@ def benchmark(fields):
     previous=None
     try:
         threading.Thread(target=yield_to_whisper,daemon=True).start()
+        music.RESIDENT.stop()
         RESIDENT.suspend(force=True)
         previous=RESIDENT.pending
         return measure_model(model)
@@ -926,6 +966,9 @@ def job_state(key):
         return dict(id=key,status='done',result=json.loads(record.read_text(encoding='utf-8')))
 
 def job_summary(task):
+    if task['playback']=='music':
+        return dict(id=task['task_id'], mode='music', playback='music', model=task['model'],
+                    name=task['opts']['name'], text=task['text'][:100], voice_id=task['key'])
     return dict(id=task['task_id'], total=len(task['parts']), mode=task['mode'],
                 voice_id=task['key'], model=task['model'], text=task['text'][:100],
                 playback=task['playback'])
@@ -973,12 +1016,18 @@ def process_queue():
 
 def generate(fields, job_id=None):
     if not isinstance(fields,dict): raise Problem('Invalid input.')
+    if fields.get('kind')=='music' and job_id:
+        text = required(fields,'text',4096,'Description')
+        try: opts = music.options(fields)
+        except ValueError as exc: raise Problem(str(exc)) from exc
+        return enqueue(dict(task_id=job_id,opts=opts,model=fields.get('model','flash'),
+                            key=fields.get('voice',''),text=text,playback='music'), job_id)
+    if 'kind' in fields: raise Problem('Invalid input.')
     opts = read_options(fields.get('settings',{}))
     text = required(fields,'text',1200,'Script')
     emotion, key, mode = (fields.get(k, '') for k in ('emotion','voice','mode'))
     if emotion not in EMOTIONS or mode not in ('auto','cuda','hybrid','cpu'):
         raise Problem('Check the selected emotion and compute device.')
-    if not isinstance(key,str) or (key and not re.fullmatch(ID,key)): raise Problem(NOT_FOUND,404)
     model=fields.get('model',DEFAULT_MODEL)
     if not isinstance(model,str) or model not in MODELS: raise Problem('Unknown model.')
     playback=fields.get('playback','standard')
@@ -986,11 +1035,24 @@ def generate(fields, job_id=None):
     task_id = job_id or uuid.uuid4().hex
     task = dict(task_id=task_id,parts=list(segments(text,opts)),opts=opts,mode=mode,key=key,
                 emotion=emotion,text=text,model=model,playback=playback)
+    return enqueue(task, job_id)
+
+def enqueue(task, job_id):
+    task_id, key, model = task['task_id'], task['key'], task['model']
+    if not isinstance(key,str) or (key and not re.fullmatch(ID,key)): raise Problem(NOT_FOUND,404)
     with WRITE:
         # A retry after a lost HTTP response must not start a second render.
         if job_id and (job_id in FINISHED or job_id in PENDING or CURRENT.get('id')==job_id):
             return job_state(job_id)
-        if not installed(model): raise Problem('Download the selected model first.',409)
+        if task['playback']=='music':
+            if (music_setup.state()['setup'] or {}).get('status')=='installing':
+                raise Problem('Music setup is already running.',409)
+            if not music_setup.installed(model): raise Problem('Install this music model first.',409)
+            if task['opts'].get('writer') and not music_setup.installed('step-turbo'):
+                raise Problem('Install ACE-Step Turbo to write lyrics automatically.',409)
+            if task['opts']['stems'] and not music_tools.installed(voice=bool(key)):
+                raise Problem('Install the selected track tools first.',409)
+        elif not installed(model): raise Problem('Download the selected model first.',409)
         if key and not (VOICES/(key+'.json')).is_file(): raise Problem('Voice not found.',404)
         if PENDING or WHISPER_LOCK.locked() or not LOCK.acquire(blocking=False):
             if not job_id: raise Problem(BUSY,409)
@@ -1016,11 +1078,37 @@ def background(**task):
     except Problem as e:
         logging.warning('Auftrag beendet (Status %d)',e.status)
 
-def run_job(task_id,parts,opts,mode,key,emotion,text,model,playback):
+def render_music(text, opts, key, model):
+    def progress(stage, percent=None):
+        with WRITE: CURRENT.update(stage=stage, percent=percent)
+
+    RESIDENT.stop()
+    voice, name = None, ''
+    if key:
+        voice = VOICES/(key+'.wav')
+        name = json.loads(voice.with_suffix('.json').read_text(encoding='utf-8'))['name']
+    with tempfile.TemporaryDirectory(dir=DATA) as d:
+        folder = Path(d)
+        try:
+            details = music.render(folder,model,text,opts,voice,CANCEL,progress)
+        except music.MusicError as exc:
+            check_cancelled()
+            raise Problem(str(exc),502) from exc
+        with WRITE:
+            check_cancelled()
+            return save(CLIPS,folder/'result.wav',mode='music',playback='music',text=text,model=model,
+                        name=opts['name'],settings=opts,voice=name,voice_id=key,**details)
+
+def run_job(task_id,opts,key,text,model,playback,parts=None,mode=None,emotion=None):
     outcome=dict(id=task_id,status='failed',error='Local error. Check disk space and the service.')
     try:
-        logging.info('Ausgabe gestartet (%d Teile, %s)',len(parts),mode)
         check_cancelled()
+        if playback=='music':
+            result = render_music(text,opts,key,model)
+            outcome=dict(id=task_id,status='done',clip=result['id'])
+            return result
+        music.RESIDENT.stop()
+        logging.info('Ausgabe gestartet (%d Teile, %s)',len(parts),mode)
         reference, voice_name = None, 'Random voice'
         if key:
             with WRITE:
@@ -1083,7 +1171,7 @@ def run_job(task_id,parts,opts,mode,key,emotion,text,model,playback):
         outcome['error']='Time limit reached. Try a shorter script.'
         raise Problem(outcome['error'],504)
     except Exception:
-        logging.exception('Fehler bei der Spracherzeugung')
+        logging.exception('Fehler bei der Audioerzeugung')
         raise Problem(outcome['error'],500)
     finally:
         with WRITE:
@@ -1118,7 +1206,7 @@ def join_dialog(fields):
                 with WRITE:
                     try:
                         record = json.loads((CLIPS/(key+'.json')).read_text(encoding='utf-8'))
-                        if record.get('mode')=='dialog': raise Problem('Invalid input.')
+                        if record.get('mode') in ('dialog','music'): raise Problem('Invalid input.')
                         audio = wave.open(str(CLIPS/(key+'.wav')),'rb')
                     except FileNotFoundError:
                         raise Problem('A line is missing. Generate it again before exporting.',404)
@@ -1134,6 +1222,8 @@ def join_dialog(fields):
                     seconds=seconds,voice_id='',voice='',emotion='')
 
 STATIC = {
+    '/music.js': ('music.js','text/javascript; charset=utf-8'),
+    '/music.css': ('music.css','text/css; charset=utf-8'),
     '/queue.js': ('queue.js','text/javascript; charset=utf-8'),
     '/voices.js': ('voices.js','text/javascript; charset=utf-8'),
     '/dialog.js': ('dialog.js','text/javascript; charset=utf-8'),
@@ -1191,14 +1281,13 @@ class Handler(BaseHTTPRequestHandler):
     def audio(self, kind, key, download):
         # A dialogue can be many minutes long. Stream just the requested
         # range, keeping neither the whole WAV nor the write lock in memory.
-        path = DATA / kind / (key+'.wav')
-        with WRITE:
-            if not path.is_file(): raise Problem(NOT_FOUND,404)
-            audio = path.open('rb')
-        with audio:
+        with open_audio(kind,key) as audio:
             size = os.fstat(audio.fileno()).st_size
             headers = {'Accept-Ranges':'bytes'}
-            if download: headers['Content-Disposition'] = f'attachment; filename="NeuStimme-{key[:10]}.wav"'
+            if download:
+                # Track slugs come from the fixed allowlist in route().
+                suffix = '-'+key.split('.')[1] if '.' in key else ''
+                headers['Content-Disposition'] = f'attachment; filename="NeuStimme-{key[:10]}{suffix}.wav"'
             byte_range = self.headers.get('Range')
             start, end = 0, size-1
             if byte_range:
@@ -1272,6 +1361,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200,(ROOT/'web'/filename).read_bytes(),mime)
             if p=='/favicon.ico': return self.send(204,b'','image/x-icon')
             if p=='/api/models': return self.json(model_state())
+            if p=='/api/music': return self.json(music.state())
             if p=='/api/monitor': return self.stream()
             match=re.fullmatch(r'/api/live/('+ID+r')',p)
             if match: return self.live_audio(match.group(1))
@@ -1284,14 +1374,36 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/api/state':
                 device, free = gpu()
                 return self.json(dict(device=device,free_mb=free,engine=RESIDENT.status(),cpu_only=CPU_ONLY,busy=LOCK.locked(),ready=ready() and any(installed(k) for k in MODELS),**model_state(),
-                                      queue=queue_state(),voices=entries(VOICES),clips=entries(CLIPS)))
+                                      queue=queue_state(),voices=entries(VOICES),clips=entries(CLIPS),music=music.state()))
             match = re.fullmatch(r'/audio/(voices|clips)/('+ID+r')\.wav',p)
             if match: return self.audio(*match.groups(),url.query=='download=1')
+            match = re.fullmatch(r'/audio/clips/('+ID+r')\.([a-z]+)\.wav',p)
+            if match and match[2] in music.TRACKS:
+                return self.audio('clips',match[1]+'.'+match[2],url.query=='download=1')
         if self.command=='DELETE':
             match = re.fullmatch(r'/api/(voices|clips)/('+ID+r')',p)
             if match: return self.json(remove(*match.groups()))
         if self.command=='POST':
             mime = self.headers.get_content_type()
+            if p=='/api/music' and mime=='application/json':
+                fields=json.loads(self.body(256))
+                if not isinstance(fields,dict): raise Problem('Invalid input.')
+                if fields.get('action')=='stop':
+                    music_setup.stop()
+                elif fields=={'action':'unload'}:
+                    if not LOCK.acquire(blocking=False): raise Problem(BUSY,409)
+                    try: music.RESIDENT.stop()
+                    finally: LOCK.release()
+                elif fields.get('action')=='install':
+                    with WRITE:
+                        if CURRENT.get('playback')=='music' or any(j['playback']=='music' for j in PENDING.values()):
+                            raise Problem(BUSY,409)
+                        music.RESIDENT.stop()
+                        try: music_setup.start(fields.get('id'))
+                        except ValueError as exc: raise Problem(str(exc)) from exc
+                        except RuntimeError as exc: raise Problem(str(exc),409) from exc
+                else: raise Problem('Invalid input.')
+                return self.json(music.state(),202)
             if p=='/api/benchmark' and mime=='application/json':
                 return self.json(benchmark(json.loads(self.body(256))))
             if p=='/api/unload' and mime=='application/json':
@@ -1369,5 +1481,11 @@ if __name__=='__main__':
         try: server.serve_forever()
         except KeyboardInterrupt: pass
         finally:
-            CANCEL.set()
+            with WRITE:
+                PENDING.clear()
+                CANCEL.set()
+                running_music = CURRENT.get('playback')=='music'
+            music_setup.stop()
+            if running_music and LOCK.acquire(timeout=8): LOCK.release()
+            music.RESIDENT.stop()
             RESIDENT.stop()

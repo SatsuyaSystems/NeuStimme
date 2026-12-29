@@ -2,9 +2,9 @@
 
 [Deutsch · Installationsanleitung](README.de.md) · [Windows CI](https://github.com/SatsuyaSystems/NeuStimme/actions/workflows/windows.yml)
 
-**Built with Fish Audio** · Local voice studio for Windows x64 and Linux x86-64, powered by [s2.cpp](https://github.com/rodrigomatta/s2.cpp) and [Fish Audio S2 Pro Q4_K_M](https://huggingface.co/rodrigomt/s2-pro-gguf).
+**Built with Fish Audio** · Local voice and music studio for Windows x64 and Linux x86-64. NeuStimme uses [s2.cpp](https://github.com/rodrigomatta/s2.cpp) and [Fish Audio S2 Pro Q4_K_M](https://huggingface.co/rodrigomt/s2-pro-gguf) for speech. Add [ACE Music](https://github.com/ACE-Music/ACE-Music-V1-Flash) for songs and instrumentals.
 
-Generate speech, save reference voices, add expression tags, set pauses, change speed and pitch, and export 44.1 kHz mono WAV. Track CPU, RAM, GPU and VRAM use during generation. The app runs on the computer that hosts the model.
+Switch between **Speech** and **[Music](#music)** in the top bar. Save reference voices, direct dialogues and export 44.1 kHz mono speech. Compose songs with your own lyrics or locally generated lyrics, or make instrumentals and export 48 kHz stereo WAV. Track CPU, RAM, GPU and VRAM use during generation.
 
 ## Windows 11 x64
 
@@ -89,6 +89,40 @@ Automatic mode can fall back to the CPU when VRAM is low. It checks whether the 
 - Open **Dialogue** to arrange up to 50 lines. Choose a voice, emotion and pause (0–5 seconds) for each line. **Generate dialogue** renders missing lines in order and combines them into a WAV. Keep the tab open during this process. The browser stores the current draft locally. Individual recordings and the final WAV remain independent entries in history.
 - After changing pauses, use **Combine as WAV** to reuse the existing recordings. **Regenerate** replaces a single line in the draft. New lines use the current studio settings. With Live selected, dialogues use Turbo.
 
+## Music
+
+After the basic setup, open **Music → Models** and choose **Install** next to a model. On Windows 11 x64 or Linux x86-64 with an NVIDIA GPU and 8 GB of VRAM, start with **ACE Music V1 Flash · Auto**. ACE chooses the precision for your GPU. Leave the default 8 GB mode enabled to run the language and audio models in sequence. Flash supports 1–3 passes with the same weights and defaults to two.
+
+| Music model | Approximate size on disk | Target duration |
+| --- | ---: | ---: |
+| ACE Music V1 Flash · Auto | up to 10.6 GB | 1–600 s |
+| Flash · INT4 / INT8 / BF16 | 8.6 / 9.3 / 10.6 GB | 1–600 s |
+| ACE-Step 1.5 Turbo · 0.6B | 7.7 GB | 10–600 s |
+| YuE2 | 7.8 GB | 1–360 s |
+
+Allow extra space for the separate runtime. Models go in `models/ace/` and programs in `runtime/ace/`. If a download times out, check your connection and click **Install** again for the same model. NeuStimme reuses cached packages. See `logs/ace-setup.log` for details of the last attempt.
+
+- Describe the style, instruments and mood. Set a duration. Tempo (BPM) and seed are optional. The browser stores your draft locally.
+- Choose **My lyrics**, **Auto lyrics** or **Instrumental**. Auto lyrics requires ACE-Step 1.5 Turbo. Include the theme and singing language in your description. When using Flash or YuE2, NeuStimme unloads ACE-Step after writing. Use **Reuse text and settings** in history to edit the finished lyrics.
+- For **Separate tracks**, install HTDemucs under **Models** (about 95 MB including audio.cpp). **Singing voice** also requires SoulX-Singer SVC (another 1.59 GB). Both tools use the CPU. Choose your own saved voice or a recording you have permission to use.
+- Speech and music share a queue. NeuStimme releases the previous model's GPU memory when switching between speech and music jobs. History saves the mix as a 48 kHz, 24-bit stereo WAV. With track separation, download vocals, drums, bass and other instruments as individual WAV files. Voice conversion also keeps the original mix and the converted vocal track.
+
+### Music modes
+
+| Mode | Flash defaults | After generation |
+|---|---|---|
+| Eco | 2 passes, 8 GB mode always enabled | Releases memory immediately. |
+| Standard | 2 passes | Keeps the session open for up to 2 minutes. |
+| Turbo | 1 pass, skips the separate score, faster AB3 sampler | Keeps the session open for up to 10 minutes and prepares the language model for staged Flash generation. |
+
+You can change the number of Flash passes in each mode. Turbo can change the sound and composition. For ACE-Step and YuE2 the modes primarily control how long the session stays open. Use **Unload** to free memory early. Changing the model, number of passes or memory settings starts a new session. Auto lyrics, track separation and voice conversion use private sessions that close after the job.
+
+On NVIDIA GPUs, Flash without track separation uses the local ACE pipeline directly, skipping the extra warmup song. In 8 GB mode, the language and audio models still take turns on the GPU. The first run may take longer while kernels compile.
+
+To compare modes, install **Flash · Auto** and leave the GPU free during the test. Run `python3 -I tests/music_benchmark.py` on Linux or `.venv\Scripts\python.exe -I tests\music_benchmark.py` on Windows. The script times two six-second instrumentals per mode with identical prompts and seeds, then removes the test files.
+
+Review the [Flash Community License](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE) and the terms for [ACE-Step](https://huggingface.co/ACE-Music/Ace-Step1.5), [YuE2](https://huggingface.co/m-a-p/YuE2-3B) and [additional models](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/v0.4.3/docs/catalog/models.md).
+
 ## Whisper transcription
 
 Under **Add voice**, drag the edges of the waveform to select 1–60 seconds. Preview, **Transcribe with Whisper** and saving use this selection. Open **Voices → Edit** to correct the name or transcript or replace the reference. If the audio or transcript changes, the studio rebuilds the voice profile on the next use. The language defaults to automatic detection. For short clips you can choose English or German explicitly. Check and edit the result before saving. Manual input remains available.
@@ -101,6 +135,6 @@ Whisper waits for any active recording and takes priority over new jobs. When le
 
 ## Privacy and licensing
 
-The server listens on loopback only. Other users on the same computer may be able to access it. There is no login. Do not expose it to the network. A read-only remote preview may show HTTP 403. Use a browser **on the host computer**. Back up `data/` with the server stopped. It contains unencrypted voices, transcripts and output. After setup the app works offline.
+The server listens on loopback only. Other users on the same computer may be able to access it. There is no login. Do not expose it to the network. A read-only remote preview may show HTTP 403. Use a browser **on the host computer**. Back up `data/` with the server stopped. It contains unencrypted voices, transcripts and output. Generation runs locally. Installing additional models and tools requires an internet connection.
 
 This repository contains the studio and setup scripts. Setup fetches the engine and weights separately. See the [Fish Audio Research License](FISH-AUDIO-LICENSE.md), [notice](Notice.txt) and [upstream terms](https://huggingface.co/fishaudio/s2-pro/blob/main/LICENSE.md). Commercial use of the Fish Audio materials requires separate written permission from Fish Audio. Each dependency retains its own license.

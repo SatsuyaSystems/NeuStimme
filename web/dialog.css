@@ -1,8 +1,3 @@
-/* The studio and dialogue editor share one player and history. */
-#openDialog[aria-pressed=true]{color:var(--accent)}
-#openDialog[aria-pressed=true]::after{content:"";position:absolute;inset:auto 0 -1px;height:3px;border-radius:4px;background:var(--accent)}
-nav:has(#openDialog[aria-pressed=true]) span.active{color:var(--dim);cursor:pointer}
-nav:has(#openDialog[aria-pressed=true]) span.active::after{display:none}
 #dialogEditor>.panel+.panel{margin-top:18px}
 #dialogEditor>.panel>.row{flex-wrap:wrap}
 .dlg-details,.dlg-options,.dlg-bottom,.dlg-tools,.dlg-order,.dlg-actions,.dlg-delay{display:flex;align-items:center;gap:12px}
