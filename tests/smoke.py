@@ -1,0 +1,74 @@
+"""Start the real server with an isolated data folder. Optional full CPU/CUDA synthesis."""
+import io
+import json
+import math
+import os
+from pathlib import Path
+import struct
+import subprocess as sp
+import sys
+import tempfile
+import time
+import urllib.request as web
+import uuid
+import wave
+
+ROOT=Path(__file__).resolve().parents[1]
+os.chdir(ROOT)
+port=os.environ.get('TEST_PORT','17868')
+url='http://127.0.0.1:'+port
+client=web.build_opener(web.ProxyHandler({}))
+def request(route,body=None):
+    req=web.Request(url+route,data=None if body is None else json.dumps(body).encode(),
+        headers={'Origin':url,'X-Neustimme':'1','Content-Type':'application/json'})
+    return client.open(req,timeout=10)
+def api(path,payload=None):
+    with request(path,payload) as res: return json.load(res)
+
+with tempfile.TemporaryDirectory() as folder:
+    tmp=Path(folder)
+    tone=tmp/'tone.wav'
+    with wave.open(str(tone),'wb') as w:
+        w.setparams((1,2,44100,0,'NONE',''))
+        w.writeframes(b''.join(struct.pack('<h',int(20000*math.sin(2*math.pi*400*i/44100))) for i in range(88200)))
+    shifted=tmp/'shifted.wav'
+    sp.run([sys.executable,'-I','audio_fx.py',tone,shifted,'1.2','3.5'],check=True)
+    with wave.open(str(shifted)) as w:
+        duration=w.getnframes()/w.getframerate()
+        assert 1.5<duration<1.8
+        pcm=memoryview(w.readframes(w.getnframes())).cast('h')
+        hz=sum(x<0<=y for x,y in zip(pcm,pcm[1:]))/duration
+        assert 465<hz<515, hz
+    env=dict(os.environ,NEUSTIMME_DATA=folder,NEUSTIMME_PORT=port)
+    proc=sp.Popen([sys.executable,'-I','-X','utf8','server.py'],env=env,stdout=sp.PIPE)
+    try:
+        assert 'http://' in proc.stdout.readline().decode('utf-8')
+        sp.run([sys.executable,'-X','utf8','tests/api.py',url],check=True)
+        assert api('/api/jobs',{'check':'access'})=={'access':'ok'}
+        with request('/api/monitor') as stream:
+            sample=json.loads(stream.readline()[6:])
+            assert sample['ram_used']>0 and 0<=sample['cpu']<=100
+        if '--synthesize' in sys.argv:
+            assert api('/api/state')['ready']
+            key=uuid.uuid4().hex
+            payload=dict(id=key,text='Good morning!',voice='',mode='auto',emotion='',settings={'pitch':0.5})
+            assert api('/api/jobs',payload)['id']==key
+            assert api('/api/jobs',payload)['id']==key
+            for _ in range(1200):
+                result=api('/api/jobs/'+key)
+                if result['status']!='running': break
+                time.sleep(1)
+            assert result['status']=='done',result
+            assert len(api('/api/state')['clips'])==1
+            wav=request(result['result']['url']).read()
+            with wave.open(io.BytesIO(wav)) as w:
+                assert w.getparams()[:3]==(1,2,44100) and w.getnframes()>4410
+            print('Synthesis OK',result['result']['mode'],result['result']['seconds'],flush=True)
+            helper=Path('build')/('prepare-profile.exe' if os.name=='nt' else 'prepare-profile')
+            sp.run([helper,'models/s2-pro-q4_k_m.gguf',tone,tmp/'test.s2voice'],
+                   input=b'Test',check=True,timeout=300)
+            assert (tmp/'test.s2voice').stat().st_size>44
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+print('All checks passed')

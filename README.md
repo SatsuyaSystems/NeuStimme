@@ -1,0 +1,54 @@
+# NeuStimme
+
+[Deutsch · Installationsanleitung](README.de.md) · [Windows CI](https://github.com/SatsuyaSystems/NeuStimme/actions/workflows/windows.yml)
+
+**Built with Fish Audio** · Local voice studio for Windows x64 and Linux x86-64, powered by [s2.cpp](https://github.com/rodrigomatta/s2.cpp) and [Fish Audio S2 Pro Q4_K_M](https://huggingface.co/rodrigomt/s2-pro-gguf).
+
+Generate speech, save reference voices, add expression tags, set pauses, change speed and pitch, and export 44.1 kHz mono WAV. Track CPU, RAM, GPU and VRAM use during generation. The app runs on the computer that hosts the model.
+
+## Windows 11 x64
+
+1. Install [64-bit Python 3.12](https://www.python.org/downloads/windows/) with the Python launcher, [Git for Windows](https://git-scm.com/download/win) and [CMake 3.24 or newer](https://cmake.org/download/). Add CMake to PATH during setup.
+2. Install [Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/vs/older-downloads/) with **Desktop development with C++**, the MSVC v143 x64 toolset and a Windows SDK. The full Visual Studio 2022 IDE with the same components also works.
+3. For NVIDIA acceleration, install a compatible driver and [CUDA Toolkit](https://developer.nvidia.com/cuda-toolkit-archive) **after** Visual Studio. Include Visual Studio integration. Use CUDA 12.8 or newer for RTX 50 series. A driver alone does not install the compiler. See [NVIDIA’s Windows instructions](https://docs.nvidia.com/cuda/cuda-installation-guide-microsoft-windows/).
+4. [Download the source ZIP](https://github.com/SatsuyaSystems/NeuStimme/archive/refs/heads/main.zip) and extract to a short, writable path with ASCII characters such as `C:\NeuStimme`. Alternatively, clone the repository. Open a new Command Prompt in the folder.
+5. Run `install.cmd`. It creates a private Python environment, builds both executables and downloads and verifies the 3.57 GB model. Allow roughly 12 GB of free disk space in addition to the developer tools. Set aside time for the first build.
+6. Run `start.cmd`. Keep the console open and use **Ctrl+C** there to stop the server. On later visits only run `start.cmd`.
+
+Choose one setup command. Automatic mode checks whether the CUDA compiler is on PATH.
+
+| Setup | Command |
+| --- | --- |
+| Automatic | `install.cmd` |
+| CPU only | `install.cmd --backend cpu` |
+| NVIDIA CUDA | `install.cmd --backend cuda` |
+
+If CMake cannot find Visual Studio, check the C++ workload and SDK. If CUDA configuration fails, check `nvcc --version` and the [CUDA compatibility table](https://docs.nvidia.com/cuda/cuda-installation-guide-microsoft-windows/). Re-run the CPU installer to work without CUDA. A CPU build needs a CUDA rebuild to enable GPU acceleration. Windows uses the bundled libsndfile in the SoundFile wheel and FFmpeg from imageio-ffmpeg. CPU temperature is unavailable on Windows.
+
+## Linux x86-64
+
+On Ubuntu with Python 3.11+ and CMake 3.24+ install the dependencies, then choose a backend.
+
+```bash
+sudo apt install git curl python3 build-essential cmake patch xz-utils libsndfile1 libsoundtouch1
+git clone https://github.com/SatsuyaSystems/NeuStimme.git
+cd NeuStimme
+./install.sh --cpu
+./start.sh
+```
+
+For NVIDIA use `./install.sh` instead of `./install.sh --cpu`. This downloads the project-local CUDA 13.2 toolchain, CMake and Ninja. A compatible NVIDIA driver and host compiler are required. The build targets the local GPU by default. To specify a target, for example on an RTX 5070 Laptop, use `CUDA_ARCH=120a-real ./install.sh --rebuild`. Use `./stop.sh` to stop the user service, or **Ctrl+C** in foreground mode.
+
+## First recording
+
+- Open [NeuStimme on this computer](http://127.0.0.1:7860/). Use the random voice for a quick test. Type in the language you want to hear. Try **Good morning! How are you today?** or **Guten Morgen! Wie geht es dir heute?**
+- Use only your own voice or recordings you have permission to use. Add a WAV or MP3 (1–60 seconds, up to 25 MiB). Aim for 10–30 seconds of clear speech from one person. Enter the exact transcript. Long references are encoded on the CPU once and cached.
+- Choose an emotion or insert tags such as `[whisper]`. A sentence pause of 0.60 s inserts 600 ms of silence between individually generated sentences. Rendering takes longer and natural silence can add to this interval. At zero the model decides. The separate long-section pause applies to automatic splits over 330 characters.
+- Start with automatic compute selection. It can offload work to the CPU when VRAM is scarce. CPU-only rendering may be slow. The saved WAV includes the selected speed and pitch.
+- Deleting a voice removes its local reference, transcript and profile. Previously generated clips remain in history until deleted separately.
+
+## Privacy and licensing
+
+The server listens on loopback only. Other users on the same computer may be able to access it. There is no login. Do not expose it to the network. A read-only remote preview may show HTTP 403. Use a browser **on the host computer**. Back up `data/` with the server stopped. It contains unencrypted voices, transcripts and output. After setup the app works offline.
+
+This repository contains the studio and setup scripts. Setup fetches the engine and weights separately. See the [Fish Audio Research License](FISH-AUDIO-LICENSE.md), [notice](Notice.txt) and [upstream terms](https://huggingface.co/fishaudio/s2-pro/blob/main/LICENSE.md). Commercial use of the Fish Audio materials requires separate written permission from Fish Audio. Each dependency retains its own license.

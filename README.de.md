@@ -1,0 +1,54 @@
+# NeuStimme
+
+[English · Installation guide](README.md) · [Windows-Test](https://github.com/SatsuyaSystems/NeuStimme/actions/workflows/windows.yml)
+
+**Built with Fish Audio** · Lokales Sprachstudio für Windows x64 und Linux x86-64 mit [s2.cpp](https://github.com/rodrigomatta/s2.cpp) und [Fish Audio S2 Pro Q4_K_M](https://huggingface.co/rodrigomt/s2-pro-gguf).
+
+Du kannst Stimmen speichern, Emotionen einfügen, Satzpausen, Tempo und Tonhöhe einstellen und das Ergebnis als Mono-WAV mit 44,1 kHz speichern. Die Live-Anzeige zeigt CPU, RAM, GPU und VRAM des Rechners.
+
+## Windows 11 x64
+
+1. Installiere [Python 3.12 für 64 Bit](https://www.python.org/downloads/windows/) mit dem Python-Launcher, [Git für Windows](https://git-scm.com/download/win) und [CMake ab 3.24](https://cmake.org/download/). Wähle im CMake-Setup die Option zum Hinzufügen zum PATH.
+2. Installiere die [Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/vs/older-downloads/) mit **Desktopentwicklung mit C++**, MSVC v143 für x64 und einem Windows SDK. Visual Studio 2022 mit diesen Komponenten funktioniert ebenfalls.
+3. Für NVIDIA installierst du nach Visual Studio einen passenden Treiber und das [CUDA Toolkit](https://developer.nvidia.com/cuda-toolkit-archive) mit Visual-Studio-Integration. Für die RTX-50-Serie verwende CUDA 12.8 oder neuer. Der Treiber allein enthält keinen CUDA-Compiler. Hier ist [NVIDIAs Windows-Anleitung](https://docs.nvidia.com/cuda/cuda-installation-guide-microsoft-windows/).
+4. Lade [die ZIP-Datei](https://github.com/SatsuyaSystems/NeuStimme/archive/refs/heads/main.zip) herunter und entpacke sie in einen kurzen, beschreibbaren Pfad ohne Umlaute oder Sonderzeichen, etwa `C:\NeuStimme`. Du kannst das Repository auch mit Git klonen. Öffne im Ordner eine neue Eingabeaufforderung.
+5. Starte `install.cmd`. Das Skript richtet eine eigene Python-Umgebung ein, kompiliert beide Programme, lädt das 3,57 GB große Modell und prüft die Dateien. Plane zusätzlich zu den Entwicklerwerkzeugen rund 12 GB freien Speicher und Zeit für den ersten Build ein.
+6. Starte `start.cmd`. Lass das Fenster offen. Mit **Strg+C** beendest du den Server darin. Später reicht `start.cmd`.
+
+Wähle für die Installation einen der folgenden Befehle. Die Automatik prüft, ob der CUDA-Compiler im PATH liegt.
+
+| Installation | Befehl |
+| --- | --- |
+| Automatisch | `install.cmd` |
+| Nur CPU | `install.cmd --backend cpu` |
+| NVIDIA CUDA | `install.cmd --backend cuda` |
+
+Findet CMake Visual Studio nicht, prüfe die C++-Komponenten und das SDK. Bei CUDA-Problemen prüfe `nvcc --version` und die [Kompatibilitätstabelle von NVIDIA](https://docs.nvidia.com/cuda/cuda-installation-guide-microsoft-windows/). Du kannst jederzeit die CPU-Installation ausführen. Für GPU-Beschleunigung ist danach eine erneute Installation mit CUDA erforderlich. Windows nutzt libsndfile aus SoundFile und FFmpeg aus imageio-ffmpeg. Die CPU-Temperatur ist unter Windows nicht verfügbar.
+
+## Linux x86-64
+
+Unter Ubuntu mit Python ab 3.11 und CMake ab 3.24 installierst du zuerst die Abhängigkeiten.
+
+```bash
+sudo apt install git curl python3 build-essential cmake patch xz-utils libsndfile1 libsoundtouch1
+git clone https://github.com/SatsuyaSystems/NeuStimme.git
+cd NeuStimme
+./install.sh --cpu
+./start.sh
+```
+
+Für NVIDIA ersetze `./install.sh --cpu` durch `./install.sh`. Das Skript installiert CUDA 13.2, CMake und Ninja im Projektordner. Du brauchst einen passenden NVIDIA-Treiber und einen kompatiblen C++-Compiler. Standardmäßig erkennt das Skript die lokale GPU. Auf einer RTX 5070 Laptop kannst du das Ziel auch mit `CUDA_ARCH=120a-real ./install.sh --rebuild` vorgeben. Zum Beenden des Benutzerdienstes nutze `./stop.sh`, im Vordergrund **Strg+C**.
+
+## Erste Aufnahme
+
+- Öffne [NeuStimme auf diesem Rechner](http://127.0.0.1:7860/). Zum Ausprobieren reicht die Zufallsstimme. Gib den Text in der Sprache ein, die du hören möchtest. Probiere **Guten Morgen! Wie geht es dir heute?** oder **Good morning! How are you today?**
+- Nutze nur deine eigene Stimme oder Aufnahmen mit Erlaubnis. Füge eine WAV- oder MP3-Datei mit 1–60 Sekunden Länge und höchstens 25 MiB hinzu. Ideal sind 10–30 Sekunden klare Sprache von einer Person. Gib den genauen Wortlaut ein. Lange Referenzen verarbeitet die CPU beim ersten Mal und speichert das Profil.
+- Wähle eine Emotion oder füge Tags wie `[whisper]` ein. Eine Satzpause von 0,60 s fügt zwischen einzeln erzeugten Sätzen 600 ms Stille ein. Das dauert länger und die natürliche Stille kann hinzukommen. Bei null bestimmt das Modell die Pausen. Die separate Abschnittspause gilt bei automatischer Aufteilung über 330 Zeichen.
+- Beginne mit automatischer Berechnung. Bei knappem VRAM kann die CPU Teile übernehmen. Die reine CPU-Berechnung kann lange dauern. Tempo und Tonhöhe werden in die WAV-Datei übernommen.
+- Beim Löschen einer Stimme verschwinden Aufnahme, Abschrift und Profil. Bereits erzeugte WAV-Dateien kannst du im Verlauf separat löschen.
+
+## Datenschutz und Nutzungsbedingungen
+
+Der Server ist nur auf diesem Computer erreichbar. Andere lokale Benutzer könnten ebenfalls Zugriff haben. Es gibt keine Anmeldung. Gib den Dienst daher nicht im Netzwerk frei. Wenn eine schreibgeschützte Vorschau HTTP 403 meldet, nutze den Browser **auf dem Rechner mit NeuStimme**. Für ein Backup kopiere bei gestopptem Server den Ordner `data/`. Stimmen, Abschriften und Ausgaben liegen dort unverschlüsselt. Nach der Installation funktioniert die App offline.
+
+Das Repository enthält das Studio und die Installationsskripte. Das Setup lädt Engine und Modell separat. Beachte die [Fish Audio Research License](FISH-AUDIO-LICENSE.md), den [Hinweis](Notice.txt) und die [Originalbedingungen](https://huggingface.co/fishaudio/s2-pro/blob/main/LICENSE.md). Für kommerzielle Nutzung der Fish-Audio-Materialien ist eine separate schriftliche Erlaubnis von Fish Audio erforderlich. Für weitere Abhängigkeiten gelten deren eigene Lizenzen.

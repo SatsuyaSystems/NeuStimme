@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>NeuStimme · Sprachstudio</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+  <script defer src="/studio.js"></script>
+</head>
+<body>
+  <svg width="0" height="0" class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <symbol id="i-voice" viewBox="0 0 24 24"><path d="M3 10v4m4.5-9v14M12 2v20m4.5-15v10M21 9v6"/></symbol>
+      <symbol id="i-add" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="i-person" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-1a7 6 0 0 1 14 0v1M17 7q3 3 0 6m3-9q5 6 0 12"/></symbol>
+      <symbol id="i-chip" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v2m6-2v2M9 20v2m6-2v2M2 9h2m-2 6h2m16-6h2m-2 6h2"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+      <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3m-10 0 1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13M10 10v7m4-7v7"/></symbol>
+      <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M5 3v6h6M5 9a9 9 0 1 1-1 7"/></symbol>
+      <symbol id="i-mood" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 14a4 4 0 0 0 7 0M9 9v1m6-1v1"/></symbol>
+      <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 6h2c6 0 8 12 14 12h2m-3-3 3 3-3 3M3 18h2q2.5 0 5-3.5M14 9.5Q16 6 19 6h2m-3-3 3 3-3 3"/></symbol>
+      <symbol id="i-shift" viewBox="0 0 24 24"><path d="m5 7 4-4 4 4M9 3v12a4 4 0 0 0 4 4h6"/></symbol>
+      <symbol id="i-headphones" viewBox="0 0 24 24"><path d="M3 16v-4a9 9 0 0 1 18 0v4"/><rect x="3" y="12" width="5" height="9" rx="2"/><rect x="16" y="12" width="5" height="9" rx="2"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a8 8 0 0 0 10 10Z"/></symbol>
+<symbol id="i-live" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4.3 18 2.8-9H22"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h3m4 0h9M4 17h9m4 0h3M7 5h4v4H7zM13 15h4v4h-4z"/></symbol>
+<symbol id="i-type" viewBox="0 0 24 24"><path d="M4 7V4h16v3m-8-3v16m-4 0h8"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4.7a1 1 0 0 1 1.5-.85l12 7.3a1 1 0 0 1 0 1.7l-12 7.3a1 1 0 0 1-1.5-.85Z"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2"/></symbol>
+<symbol id="i-spark" viewBox="0 0 24 24"><path d="M10 3c1 6 2 8 8 9-6 1-7 3-8 9-1-6-2-8-8-9 6-1 7-3 8-9ZM19 2v6m-3-3h6"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.3M3 12h.3M3 19h.3"/></symbol>
+<symbol id="i-dots" viewBox="0 0 24 24"><path d="M5 12h.1m6.9 0h.1m6.9 0h.1"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M19 11a8 8 0 1 1-3-5L19 9M19 3v6h-6"/></symbol>
+<symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 9a8 8 0 1 1 0 6M4 3v6h6"/></symbol>
+<symbol id="i-tune" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></symbol>
+<symbol id="i-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H5v20h14V7l-5-5Zm0 0v6h5M9 12h6m-6 4h4"/></symbol>
+<symbol id="i-mic" viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v6a3 3 0 1 1-6 0zM5 10v1a7 7 0 0 0 14 0v-1m-7 8v4m-3 0h6"/></symbol>
+
+    </defs>
+  </svg>
+  <header class="top">
+    <div class="wrap bar">
+      <div class="logo"><svg aria-hidden="true"><use href="#i-voice"/></svg>NeuStimme</div>
+      <nav><span class="active"><svg aria-hidden="true"><use href="#i-sliders"/></svg>Studio</span>
+      <button id="manage"><svg aria-hidden="true"><use href="#i-person"/></svg>Stimmen <span class="count" id="voiceCount">0</span></button></nav>
+      <div class="spacer"></div>
+      <span class="model">Fish Audio S2 Pro <span>Q4_K_M</span></span>
+      <span id="status" role="status">Verbinde …</span>
+      <button id="theme" class="icon" title="Helles Design" aria-label="Helles Design"><svg aria-hidden="true"><use href="#i-sun"/></svg></button>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="monitor" aria-label="Systemauslastung">
+      <button id="stream" type="button" aria-pressed="true" title="Live-Anzeige pausieren"><svg aria-hidden="true"><use href="#i-live"/></svg><span>System<span id="streamText">Verbinde</span></span></button>
+      <div class="metric cpu" id="cpu"><div><div class="measure">CPU <b>–</b></div><span class="sub">Warte auf Daten</span></div><canvas width="260" height="92" aria-hidden="true"></canvas></div><div class="metric gpu" id="gpu"><div><div class="measure">GPU <b>–</b></div><span class="sub">Warte auf Daten</span></div><canvas width="260" height="92" aria-hidden="true"></canvas></div><div class="metric ram" id="ram"><div><div class="measure">RAM <b>–</b></div><span class="sub">Warte auf Daten</span></div><canvas width="260" height="92" aria-hidden="true"></canvas></div><div class="metric vram" id="vram"><div><div class="measure">VRAM <b>–</b></div><span class="sub">Warte auf Daten</span></div><canvas width="260" height="92" aria-hidden="true"></canvas></div>
+    </section>
+    <p class="error" role="alert" id="offline" hidden></p>
+    <aside id="readOnly" role="status" hidden>
+      <div><strong>Nur Vorschau · HTTP 403</strong>
+        <p>Diese Verbindung blockiert das Erzeugen von Sprache. Öffne am Laptop <b>http://127.0.0.1:7860/</b> im Browser. Hier kannst du den Verlauf anhören und deinen Text kopieren.</p>
+      </div>
+      <button type="button" class="outline" id="recheck">Zugriff prüfen</button>
+    </aside>
+    <form class="workspace" id="studio">
+      <section class="panel editor">
+        <div class="row"><h1><svg aria-hidden="true"><use href="#i-type"/></svg><label for="text">Sprechtext</label></h1>
+          <button type="button" class="link" id="example"><svg aria-hidden="true"><use href="#i-spark"/></svg>Beispiel einsetzen</button>
+          <button type="button" class="link subtle" id="clear" hidden><svg aria-hidden="true"><use href="#i-close"/></svg>Text leeren</button>
+        </div>
+        <textarea id="text" maxlength="1200" aria-describedby="counter" placeholder="Was möchtest du hören?" required></textarea>
+        <div class="inline-tags"><div class="tagbuttons">
+          <button type="button" data-tag="pause"><svg aria-hidden="true"><use href="#i-pause"/></svg>Pause</button>
+          <button type="button" data-tag="whisper">Flüstern</button>
+          <button type="button" data-tag="laughing">Lachen</button>
+          <button type="button" id="moreTags"><svg aria-hidden="true"><use href="#i-add"/></svg>Tags</button>
+        </div><output for="text" id="counter">0 / 1200</output></div>
+        <div class="actions">
+          <div class="select engine"><svg aria-hidden="true"><use href="#i-chip"/></svg><select id="mode" aria-label="Berechnung" aria-describedby="device">
+              <option value="auto">Automatisch</option>
+              <option value="cuda">GPU · NVIDIA CUDA</option>
+              <option value="hybrid">Hybrid · GPU und CPU</option>
+              <option value="cpu">Nur CPU</option>
+            </select><svg aria-hidden="true"><use href="#i-down"/></svg></div>
+          <div class="job"><span id="progress" role="status"></span><button type="button" class="link" id="cancel" hidden>Abbrechen</button></div>
+          <button type="submit" class="primary" id="generate" disabled title="Strg + Enter"><svg aria-hidden="true"><use href="#i-voice"/></svg><span>Sprache erzeugen</span></button>
+          <button type="button" class="primary" id="copyText" hidden>Text kopieren</button>
+        </div>
+      </section>
+      <section class="panel controls">
+        <div class="row"><h2><svg aria-hidden="true"><use href="#i-sliders"/></svg>Stimme &amp; Klang</h2><button class="icon" id="reset" type="button" title="Klangeinstellungen zurücksetzen" aria-label="Klangeinstellungen zurücksetzen"><svg aria-hidden="true"><use href="#i-reset"/></svg></button></div>
+        <div class="voiceBlock">
+          <div class="row"><label for="voice">Stimme</label><button type="button" class="link" id="add"><svg aria-hidden="true"><use href="#i-add"/></svg>Hinzufügen</button></div>
+          <div class="select voice"><svg class="avatar" aria-hidden="true"><use href="#i-shuffle" id="voiceIcon"/></svg><select id="voice" aria-describedby="voiceInfo"><option value="">Zufallsstimme</option></select><svg aria-hidden="true"><use href="#i-down"/></svg></div>
+          <div class="voiceMeta"><span id="voiceInfo">Zufällige Stimme pro Ausgabe</span>
+            <button type="button" class="link" id="preview" hidden>Anhören</button>
+            <button type="button" class="link remove" id="deleteVoice" hidden><svg aria-hidden="true"><use href="#i-trash"/></svg>Löschen</button>
+          </div>
+        </div>
+        <div><label for="emotion">Emotion</label>
+          <div class="select"><svg aria-hidden="true"><use href="#i-mood"/></svg><select id="emotion">
+              <option value="">Neutral</option>
+              <option value="angry">Wütend</option>
+              <option value="sad">Traurig</option>
+              <option value="whisper">Flüsternd</option>
+              <option value="laughing">Lachend</option>
+              <option value="excited">Begeistert</option>
+              <option value="sigh">Seufzend</option>
+              <option value="screaming">Schreiend</option>
+            </select><svg aria-hidden="true"><use href="#i-down"/></svg></div>
+        </div>
+        <div class="slider"><div class="row"><label for="speed">Sprechtempo</label><output id="speedValue" for="speed"></output></div><input type="range" min="0.7" max="1.4" step="0.05" value="1" id="speed" data-setting></div>
+        <div class="slider"><div class="row"><label for="pitch">Tonhöhe</label><output id="pitchValue" for="pitch"></output></div><input type="range" min="-6" max="6" step="0.5" value="0" id="pitch" data-setting></div>
+        <div class="slider"><div class="row"><label for="sentence_ms">Satzpause</label><output id="sentence_msValue" for="sentence_ms"></output></div><input type="range" min="0" max="3000" step="50" value="0" id="sentence_ms" data-setting aria-describedby="pauseHint"><div id="pauseHint" class="meta">Das Modell wählt die Pausen selbst.</div></div>
+        <button id="advanced" class="outline" type="button"><svg aria-hidden="true"><use href="#i-sliders"/></svg>Erweiterte Einstellungen<svg aria-hidden="true"><use href="#i-right"/></svg></button>
+      </section>
+      <section id="player" class="panel current" aria-label="Wiedergabe">
+        <div class="row"><h2><svg aria-hidden="true"><use href="#i-headphones"/></svg>Wiedergabe</h2><a id="saveCurrent" class="link" download hidden><svg aria-hidden="true"><use href="#i-save"/></svg>WAV herunterladen</a></div>
+        <div class="empty" id="noCurrent">Deine nächste Ausgabe erscheint hier.</div>
+        <div id="transport" hidden>
+          <audio id="track" preload="metadata"></audio>
+          <div class="deck"><button type="button" id="play" class="round" aria-label="Abspielen"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
+          <div class="timeline"><canvas width="1400" height="132" id="wave"></canvas>
+          <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Wiedergabeposition"></div></div>
+          <div class="row trackRow"><span id="trackInfo"></span><span id="time">0:00</span></div>
+        </div>
+      </section>
+    </form>
+    <div class="deviceLine"><span id="device"></span><span>44,1 kHz · 16 Bit · Mono</span></div>
+    <p class="error" role="alert" id="err" hidden></p>
+    <section class="history" aria-labelledby="historyTitle">
+      <div class="row"><h2 id="historyTitle"><svg aria-hidden="true"><use href="#i-clock"/></svg>Verlauf <span class="count" id="clipCount">0</span></h2>
+      <div class="search"><svg aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="search" aria-label="Verlauf durchsuchen" placeholder="Verlauf durchsuchen"></div>
+      <button type="button" class="icon" title="Aktualisieren" aria-label="Aktualisieren" id="reload"><svg aria-hidden="true"><use href="#i-repeat"/></svg></button></div>
+      <div id="clips"></div><div id="empty" class="empty">Noch keine Ausgaben.</div>
+    </section>
+    <footer>Built with Fish Audio <span>·</span> Alle Aufnahmen und Ausgaben bleiben auf diesem Gerät.</footer>
+  </main>
+  <dialog id="settings" aria-labelledby="optHead"><form id="optForm">
+    <div class="row"><h2 id="optHead">Erweiterte Einstellungen</h2><button type="button" class="icon" aria-label="Schließen" data-close><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="slider"><div class="row"><label for="temperature">Variation · Temperatur</label><output id="temperatureValue" for="temperature"></output></div><input type="range" min="0.2" max="1.2" step="0.05" value="0.8" id="temperature" data-setting><p class="meta">Niedrigere Werte machen die Aussprache gleichmäßiger, höhere lassen mehr Varianten zu.</p></div>
+    <div class="slider"><div class="row"><label for="top_p">Top-P</label><output id="top_pValue" for="top_p"></output></div><input type="range" min="0.4" max="1" step="0.01" value="0.8" id="top_p" data-setting><p class="meta">Begrenzt die Auswahl anhand der aufsummierten Wahrscheinlichkeit.</p></div>
+    <div class="slider"><div class="row"><label for="top_k">Top-K</label><output id="top_kValue" for="top_k"></output></div><input type="range" min="1" max="100" step="1" value="30" id="top_k" data-setting><p class="meta">So viele der wahrscheinlichsten Varianten kommen pro Schritt höchstens infrage.</p></div>
+    <div class="slider"><div class="row"><label for="pause_ms">Pause bei langen Textabschnitten</label><output id="pause_msValue" for="pause_ms"></output></div><input type="range" min="0" max="1500" step="10" value="180" id="pause_ms" data-setting><p class="meta">Gilt für automatisch geteilte Texte mit mehr als 330 Zeichen.</p></div>
+    <label class="toggle"><input id="trim" type="checkbox" checked data-setting>Stille am Ende kürzen</label>
+    <label class="toggle"><input id="dynamic" type="checkbox" data-setting>Lautstärkeunterschiede ausgleichen</label>
+    <div class="dialog-actions"><button type="button" id="defaults" class="link">Standardwerte</button><button type="button" data-close class="outline">Abbrechen</button><button type="submit" class="primary">Übernehmen</button></div>
+  </form></dialog>
+  <dialog id="tags" aria-labelledby="tagsTitle">
+    <div class="row"><h2 id="tagsTitle">Sprachsteuerung</h2><button type="button" class="icon" aria-label="Schließen" data-close><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <p class="description">Wähle einen Tag, um ihn an der Textposition einzufügen. Die Wirkung kann je nach Stimme variieren.</p>
+    <div class="tagbuttons" id="tagList"></div>
+  </dialog>
+  <dialog id="library" aria-labelledby="library-title">
+    <div class="row"><h2 id="library-title">Meine Stimmen</h2><button type="button" class="icon" aria-label="Schließen" data-close><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <p id="noVoices" class="description">Speichere eine Aufnahme mit ihrem genauen Wortlaut, um ihre Stimme für neue Texte zu verwenden.</p>
+    <div id="voices"></div>
+    <div class="dialog-actions"><button type="button" class="primary" id="newVoice"><svg aria-hidden="true"><use href="#i-add"/></svg>Stimme hinzufügen</button></div>
+  </dialog>
+  <dialog id="upload" aria-labelledby="upload-title">
+    <form id="uploadForm">
+      <div class="row"><h2 id="upload-title">Stimme hinzufügen</h2><button type="button" class="icon" aria-label="Schließen" data-close><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+      <p class="description">Nutze deine eigene Stimme oder eine Aufnahme, für die du die Erlaubnis hast.</p>
+      <label for="name">Name</label>
+      <input type="text" name="name" id="name" required maxlength="60" placeholder="Name der Stimme" autocomplete="off">
+      <label for="file">Referenzaufnahme</label>
+      <input type="file" name="file" id="file" accept=".wav,.mp3,audio/mpeg,audio/wav,audio/x-wav" required aria-describedby="fileInfo">
+      <p class="meta" id="fileInfo">WAV oder MP3 · 1–60 Sekunden · bis 25 MiB. Ideal sind 10–30 Sekunden klare Sprache ohne Musik.</p>
+      <audio id="sample" controls hidden aria-label="Referenz anhören"></audio>
+      <label for="transcript">Genauer Wortlaut</label>
+      <textarea name="transcript" id="transcript" rows="4" required maxlength="1200" placeholder="Schreibe hier genau auf, was in der Aufnahme gesagt wird."></textarea>
+      <p class="notice error" id="uploadError" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="outline" data-close>Abbrechen</button><button type="submit" class="primary" id="saveVoice">Stimme speichern</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="confirm" aria-labelledby="question">
+    <h2 id="question">Wirklich löschen?</h2>
+    <p class="description" id="confirmText"></p>
+    <p class="notice error" id="deleteError" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" class="outline" data-close autofocus>Abbrechen</button>
+      <button type="button" class="danger" id="remove">Löschen</button>
+    </div>
+  </dialog>
+
+  <template id="card">
+   <article class="voiceItem">
+    <div class="row"><h3></h3><span class="meta"></span></div>
+    <p class="body"></p>
+    <audio preload="none" controls></audio>
+    <div class="row"><button type="button" class="link remove"><svg aria-hidden="true"><use href="#i-trash"/></svg>Stimme löschen</button><button type="button" class="outline restore">Auswählen</button></div>
+   </article>
+  </template>
+  <template id="clip">
+    <article class="clip">
+      <button type="button" class="round listen" aria-label="Abspielen"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
+      <div class="clipText"><h3></h3><p class="body"></p></div>
+      <div class="tools">
+       <a class="icon download" download title="WAV herunterladen" aria-label="WAV herunterladen"><svg aria-hidden="true"><use href="#i-save"/></svg></a>
+       <button class="icon restore" title="Text und Einstellungen übernehmen" aria-label="Text und Einstellungen übernehmen"><svg aria-hidden="true"><use href="#i-shift"/></svg></button>
+       <button class="icon remove" title="Ausgabe löschen" aria-label="Ausgabe löschen"><svg aria-hidden="true"><use href="#i-trash"/></svg></button>
+      </div>
+    </article>
+  </template>
+</body></html>
