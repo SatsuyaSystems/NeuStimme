@@ -6,10 +6,16 @@
   <meta name="color-scheme" content="dark light">
   <title>NeuStimme · Voice Studio</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/voices.css">
+  <link rel="stylesheet" href="/performance.css">
+  <link rel="stylesheet" href="/dialog.css">
   <script defer src="/i18n.js"></script>
   <script defer src="/app.js"></script>
   <script defer src="/modes.js"></script>
+  <script defer src="/queue.js"></script>
   <script defer src="/studio.js"></script>
+  <script defer src="/voices.js"></script>
+  <script defer src="/dialog.js"></script>
 </head>
 <body>
   <svg width="0" height="0" class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -52,6 +58,7 @@
     <div class="wrap bar">
       <div class="logo"><svg aria-hidden="true"><use href="#i-voice"/></svg>NeuStimme</div>
       <nav><span class="active"><svg aria-hidden="true"><use href="#i-sliders"/></svg>Studio</span>
+      <button type="button" id="openDialog"><svg aria-hidden="true"><use href="#i-list"/></svg>Dialogue</button>
       <button id="manage"><svg aria-hidden="true"><use href="#i-person"/></svg>Voices <span class="count" id="voiceCount">0</span></button></nav>
       <div class="spacer"></div>
       <span class="model">Fish Audio S2 Pro <span id="modelBadge">Q4_K_M</span></span>
@@ -72,6 +79,17 @@
       </div>
       <button type="button" class="outline" id="recheck">Check access</button>
     </aside>
+    <section class="panel" id="queuePanel" aria-labelledby="queueTitle" hidden>
+      <h2 id="queueTitle"><svg aria-hidden="true"><use href="#i-list"/></svg>Queue <span class="count" id="queueCount">0</span></h2>
+      <div id="queueList"></div>
+    </section>
+    <template id="queueRow">
+      <div class="queuedJob">
+        <strong></strong><span class="excerpt"></span><span class="meta"></span>
+        <button type="button" class="link">Cancel</button>
+      </div>
+    </template>
+    <section id="dialogEditor" hidden></section>
     <form class="workspace" id="studio">
       <section class="panel editor">
         <div class="row"><h1><svg aria-hidden="true"><use href="#i-type"/></svg><label for="text">Script</label></h1>
@@ -87,7 +105,9 @@
         </div><output for="text" id="counter">0 / 1200</output></div>
         <div class="modes">
           <div class="row">
-            <h3 id="modeTitle">Generation mode</h3>
+            <div class="modeHeading"><h3 id="modeTitle">Generation mode</h3>
+              <button type="button" class="link" id="performanceButton" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-live"/></svg>Performance</button>
+            </div>
             <div class="resident" hidden id="resident">
               <span id="residentInfo"></span>
               <button type="button" class="link" id="unload">Unload</button>
@@ -106,7 +126,7 @@
           </div>
           <p class="meta" id="modeHint" aria-live="polite"></p>
           <div class="previewLine" id="liveLine" hidden>
-            <span id="liveStatus"></span><progress id="bufferLevel" max="3" value="0" aria-label="Audio buffer"></progress>
+            <span id="liveStatus"></span><progress id="bufferLevel" max="4" value="0" aria-label="Audio buffer"></progress>
             <button type="button" class="link" id="stopLive">Stop preview</button>
           </div>
         </div>
@@ -117,10 +137,10 @@
               <option value="hybrid">Hybrid · GPU and CPU</option>
               <option value="cpu">CPU only</option>
             </select><svg aria-hidden="true"><use href="#i-down"/></svg></div>
-          <div class="job"><span id="progress" role="status"></span><button type="button" class="link" id="cancel" hidden>Cancel</button></div>
           <button type="submit" class="primary" id="generate" disabled title="Ctrl + Enter"><svg aria-hidden="true"><use href="#i-voice"/></svg><span>Generate speech</span></button>
           <button type="button" class="primary" id="copyText" hidden>Copy text</button>
         </div>
+        <p id="queuedLiveHint" class="meta" hidden>Queued Live recordings are saved without autoplay.</p>
       </section>
       <section class="panel controls">
         <div class="row"><h2><svg aria-hidden="true"><use href="#i-sliders"/></svg>Voice &amp; sound</h2><button class="icon" id="reset" type="button" title="Reset voice settings" aria-label="Reset voice settings"><svg aria-hidden="true"><use href="#i-reset"/></svg></button></div>
@@ -181,6 +201,39 @@
     <p class="error" role="alert" id="modelError" hidden></p>
     <p class="meta">Downloads come from Hugging Face and are verified with SHA-256. Your voices stay on this computer.</p>
   </dialog>
+  <dialog id="performanceDialog" aria-labelledby="perfTitle">
+    <div class="row"><h2 id="perfTitle"><svg aria-hidden="true"><use href="#i-live"/></svg>Performance</h2>
+      <button type="button" id="closePerf" class="icon" aria-label="Close" data-close><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="idleSetting">
+      <label for="idleMinutes">Unload idle model after</label>
+      <select id="idleMinutes">
+        <option value="0">Never</option><option value="5">5 min</option><option value="15">15 min</option>
+        <option value="30">30 min</option><option value="60">60 min</option>
+      </select>
+    </div>
+    <p class="meta">Applies to Turbo and Live in all tabs. Whisper takes priority when memory is low.</p>
+    <div class="row benchmarkHeader"><h3>Hardware benchmark</h3><span id="perfModel" class="count"></span></div>
+    <p class="description">Test Turbo and Live locally with a short sample and a random voice. Your script and history stay unchanged. CPU tests can take several minutes.</p>
+    <div id="perfWorking" hidden><span>Measuring speed …</span><span id="perfTime"></span></div>
+    <div id="perfResult" hidden>
+      <div class="perfGrid">
+        <div><span>Model load</span><strong id="perfLoad"></strong></div>
+        <div><span>First live audio</span><strong id="perfFirst"></strong></div>
+        <div><span>Turbo RTF</span><strong id="perfTurbo"></strong></div>
+        <div><span>Live RTF</span><strong id="perfLive"></strong></div>
+      </div>
+      <p class="meta">RTF is the time to generate one second of speech. Below 1 is faster than real time. Times exclude model loading.</p>
+      <div class="perfChoice"><span>Recommended</span><strong id="perfChoice"></strong></div>
+      <p class="meta">Apply to use automatic device selection, the recommended mode and a tuned live buffer for this model in this browser.</p>
+    </div>
+    <p id="perfError" role="alert" class="error" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" class="outline" id="cancelBenchmark" hidden>Cancel</button>
+      <button type="button" class="primary" id="runBenchmark">Run benchmark</button>
+      <button type="button" class="primary" id="applyBenchmark" hidden>Apply</button>
+    </div>
+  </dialog>
   <dialog id="settings" aria-labelledby="optHead"><form id="optForm">
     <div class="row"><h2 id="optHead">Advanced settings</h2><button type="button" class="icon" aria-label="Close" data-close><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <div class="slider"><div class="row"><label for="temperature">Variation · Temperature</label><output id="temperatureValue" for="temperature"></output></div><input type="range" min="0.2" max="1.2" step="0.05" value="0.8" id="temperature" data-setting><p class="meta">Lower values make speech more consistent. Higher values allow more variation.</p></div>
@@ -210,8 +263,27 @@
       <label for="name">Name</label>
       <input type="text" name="name" id="name" required maxlength="60" placeholder="Voice name" autocomplete="off">
       <label for="file">Reference recording</label>
-      <input type="file" name="file" id="file" accept=".wav,.mp3,audio/mpeg,audio/wav,audio/x-wav" required aria-describedby="fileInfo">
-      <p class="meta" id="fileInfo">WAV or MP3 · 1–60 seconds · up to 25 MiB. For best results, use 10–30 seconds of clear speech without music.</p>
+      <div class="referenceSource">
+        <input type="file" id="file" accept=".wav,.mp3,audio/mpeg,audio/wav,audio/x-wav" aria-describedby="fileInfo">
+        <button type="button" class="outline" id="recordVoice"><svg aria-hidden="true"><use href="#i-mic"/></svg><span>Record</span></button>
+      </div>
+      <p class="meta" id="fileInfo">WAV or MP3 up to 25 MiB, or record up to 60 seconds. Choose 10–30 seconds of clear speech if possible.</p>
+      <p class="meta" id="recordStatus" role="status" hidden></p>
+      <section id="voiceTrim" aria-labelledby="trimTitle" hidden>
+        <div class="row">
+          <h3 id="trimTitle">Selected audio</h3>
+          <output id="trimDuration" for="trimStart trimEnd"></output>
+          <button type="button" class="link" id="resetTrim">Reset</button>
+        </div>
+        <canvas id="referenceWave" height="144" width="1200" aria-hidden="true"></canvas>
+        <div class="voiceBounds">
+          <label for="trimStart"><span>Start</span><output id="startTime" for="trimStart"></output></label>
+          <label for="trimEnd"><span>End</span><output id="endTime" for="trimEnd"></output></label>
+          <input type="range" min="0" step="1" id="trimStart">
+          <input type="range" min="0" step="1" id="trimEnd">
+        </div>
+        <p class="meta">Drag the edges to select 1–60 seconds. Preview, Whisper and saving use this selection.</p>
+      </section>
       <audio id="sample" controls hidden aria-label="Play reference"></audio>
       <label for="transcript">Exact transcript</label>
       <div id="asrTools">
@@ -221,7 +293,7 @@
         <button type="button" class="outline" id="asr" disabled><svg aria-hidden="true"><use href="#i-mic"/></svg><span>Transcribe with Whisper</span></button>
       </div>
       <p class="meta" role="status" id="asrHint">Local transcription. First use may download about 60 MB.</p>
-      <textarea name="transcript" id="transcript" rows="4" required maxlength="1200" placeholder="Type exactly what the speaker says in the recording."></textarea>
+      <textarea name="transcript" id="transcript" rows="3" required maxlength="1200" placeholder="Type exactly what the speaker says in the recording."></textarea>
       <p class="notice error" id="uploadError" role="alert" hidden></p>
       <div class="dialog-actions">
         <button type="button" class="outline" data-close>Cancel</button><button type="submit" class="primary" id="saveVoice">Save voice</button>
@@ -243,7 +315,11 @@
     <div class="row"><h3></h3><span class="meta"></span></div>
     <p class="body"></p>
     <audio preload="none" controls></audio>
-    <div class="row"><button type="button" class="link remove"><svg aria-hidden="true"><use href="#i-trash"/></svg>Delete voice</button><button type="button" class="outline restore">Select</button></div>
+    <div class="row voiceTools">
+      <button type="button" class="link remove"><svg aria-hidden="true"><use href="#i-trash"/></svg>Delete voice</button>
+      <button type="button" class="outline editVoice">Edit</button>
+      <button type="button" class="outline restore">Select</button>
+    </div>
    </article>
   </template>
   <template id="clip">

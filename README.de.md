@@ -67,19 +67,31 @@ Wähle den Modus unter dem Textfeld. Der Browser merkt sich die Auswahl unabhän
 
 Bei Aussetzern erhöht Live den Puffer. Ob die Wiedergabe durchgehend in Echtzeit läuft, hängt von Hardware und Auslastung ab. Satzpausen sind auch in der Vorschau hörbar. Tempo und Tonhöhe gelten für die gespeicherte WAV. Stille kürzen und Lautstärke ausgleichen kannst du in Standard und Turbo. Mit **Vorschau stoppen** läuft die Aufnahme weiter. **Abbrechen** beendet sie.
 
-**Entladen** gibt Speicher frei und behält die Moduswahl bei. Der Wechsel zu Standard entlädt ein ungenutztes Modell ebenfalls. Turbo und Live starten einen zusätzlichen lokalen s2.cpp-Prozess auf einem temporären Loopback-Port. Er läuft nach dem Schließen des Tabs weiter, bis du das Modell entlädst oder das Studio beendest.
+**Entladen** gibt Speicher frei und behält die Moduswahl bei. Der Wechsel zu Standard entlädt ein ungenutztes Modell ebenfalls. Turbo und Live starten einen zusätzlichen lokalen s2.cpp-Prozess auf einem temporären Loopback-Port. Er kann nach dem Schließen des Tabs weiterlaufen. Unter **Leistung** kannst du das Modell nach 5, 15, 30 oder 60 Minuten Inaktivität automatisch entladen lassen. Die Voreinstellung ist **Nie**.
+
+### Hardware testen
+
+Öffne **Leistung → Benchmark starten**. Das Studio misst Turbo und Live mit dem ausgewählten Modell, einem kurzen Beispielsatz und einer Zufallsstimme. Die Testaufnahmen werden verworfen. Ein Echtzeitfaktor (RTF) von 1,5 bedeutet, dass eine Sekunde Sprache 1,5 Sekunden Rechenzeit braucht. Die Ladezeit wird separat angezeigt. Die Messung ist eine Momentaufnahme. Mit **Übernehmen** wählst du den empfohlenen Modus, die automatische Gerätewahl und einen Startpuffer für dieses Modell im aktuellen Browser.
+
+Die Automatik kann bei wenig Grafikspeicher auf die CPU wechseln. Vor dem nächsten Auftrag prüft sie, ob die GPU wieder genug freien Speicher hat. Live passt den Wiedergabepuffer während der Berechnung an.
 
 ## Erste Aufnahme
 
 - Öffne [NeuStimme auf diesem Rechner](http://127.0.0.1:7860/). Zum Ausprobieren reicht die Zufallsstimme. Gib den Text in der Sprache ein, die du hören möchtest. Probiere **Guten Morgen! Wie geht es dir heute?** oder **Good morning! How are you today?**
-- Nutze nur deine eigene Stimme oder Aufnahmen mit Erlaubnis. Füge eine WAV- oder MP3-Datei mit 1–60 Sekunden Länge und höchstens 25 MiB hinzu. Ideal sind 10–30 Sekunden klare Sprache von einer Person. Gib den genauen Wortlaut ein. Lange Referenzen verarbeitet die CPU beim ersten Mal und speichert das Profil.
+- Nutze nur deine eigene Stimme oder Aufnahmen mit Erlaubnis. Wähle eine WAV- oder MP3-Datei mit höchstens 25 MiB oder klicke auf **Aufnehmen** und erlaube dem Browser den Mikrofonzugriff. Die Mikrofonaufnahme endet spätestens nach 60 Sekunden. Ideal sind 10–30 Sekunden klare Sprache von einer Person. Gib den genauen Wortlaut ein. Lange Referenzen verarbeitet die CPU beim ersten Mal und speichert das Profil.
 - Wähle eine Emotion oder füge Tags wie `[whisper]` ein. Eine Satzpause von 0,60 s fügt zwischen einzeln erzeugten Sätzen 600 ms Stille ein. Das dauert länger und die natürliche Stille kann hinzukommen. Bei null bestimmt das Modell die Pausen. Die separate Abschnittspause gilt bei automatischer Aufteilung über 330 Zeichen.
 - Beginne mit automatischer Berechnung. Bei knappem VRAM kann die CPU Teile übernehmen. Die reine CPU-Berechnung kann lange dauern. Tempo und Tonhöhe werden in die WAV-Datei übernommen.
 - Beim Löschen einer Stimme verschwinden Aufnahme, Abschrift und Profil. Bereits erzeugte WAV-Dateien kannst du im Verlauf separat löschen.
 
+## Warteschlange und Dialoge
+
+- Während das Studio rechnet, kannst du Text und Einstellungen ändern und mit **Einreihen** weitere Aufträge absenden. Die Warteschlange fasst bis zu 50 wartende Aufträge. Jeder lässt sich separat abbrechen. Eingereihte Live-Aufnahmen landen ohne automatische Wiedergabe im Verlauf. Eingereichte Aufträge bleiben beim Neuladen der Seite erhalten. Das Beenden des lokalen Servers löscht die Warteschlange.
+- Unter **Dialog** kannst du bis zu 50 Zeilen anlegen, verschieben und pro Zeile Stimme, Emotion und die anschließende Pause (0–5 Sekunden) wählen. **Dialog erzeugen** berechnet fehlende Zeilen der Reihe nach und verbindet sie zu einer WAV. Lass den Tab dafür geöffnet. Der Browser speichert den aktuellen Entwurf lokal. Die Einzelaufnahmen und die fertige WAV bleiben unabhängig voneinander im Verlauf.
+- Eine geänderte Pause erfordert nur **Als WAV verbinden**. Mit **Neu erzeugen** ersetzt du eine einzelne Zeile im Entwurf. Neue Zeilen verwenden die aktuellen Studioeinstellungen. Bei gewähltem Live-Modus verwendet der Dialog Turbo.
+
 ## Abschrift mit Whisper
 
-Öffne **Stimme hinzufügen**, wähle eine WAV- oder MP3-Datei und klicke auf **Mit Whisper transkribieren**. Die Sprache wird automatisch erkannt. Bei kurzen Aufnahmen kannst du Deutsch oder Englisch vorgeben. Prüfe und korrigiere den Text vor dem Speichern. Du kannst ihn auch selbst eingeben.
+Ziehe unter **Stimme hinzufügen** die Ränder der Wellenform auf den gewünschten Ausschnitt (1–60 Sekunden). Vorschau, **Mit Whisper transkribieren** und Speichern verwenden genau diesen Ausschnitt. Über **Stimmen → Bearbeiten** kannst du Name und Abschrift korrigieren oder die Referenz ersetzen. Wenn sich der Ton oder die Abschrift ändert, erstellt das Studio das Stimmprofil bei der nächsten Nutzung neu. Die Sprache wird automatisch erkannt. Bei kurzen Aufnahmen kannst du Deutsch oder Englisch vorgeben. Prüfe und korrigiere den Text vor dem Speichern. Du kannst ihn auch selbst eingeben.
 
 - **Windows x64** lädt beim ersten Einsatz das fertige [CPU-Paket von whisper.cpp 1.8.2](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.8.2). Ein zusätzlicher Build entfällt.
 - **Linux** benötigt `whisper-cli` im PATH. Wenn deine Distribution das Paket anbietet, nutze `sudo apt install whisper.cpp-tools`. Alternativ kannst du die ausführbare Datei mit den benötigten Bibliotheken unter `runtime/whisper/whisper-cli` ablegen.

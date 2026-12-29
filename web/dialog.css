@@ -1,0 +1,68 @@
+/* The studio and dialogue editor share one player and history. */
+#openDialog[aria-pressed=true]{color:var(--accent)}
+#openDialog[aria-pressed=true]::after{content:"";position:absolute;inset:auto 0 -1px;height:3px;border-radius:4px;background:var(--accent)}
+nav:has(#openDialog[aria-pressed=true]) span.active{color:var(--dim);cursor:pointer}
+nav:has(#openDialog[aria-pressed=true]) span.active::after{display:none}
+#dialogEditor>.panel+.panel{margin-top:18px}
+#dialogEditor>.panel>.row{flex-wrap:wrap}
+.dlg-details,.dlg-options,.dlg-bottom,.dlg-tools,.dlg-order,.dlg-actions,.dlg-delay{display:flex;align-items:center;gap:12px}
+.dlg-details{margin:18px 0 12px;flex-wrap:wrap}
+#dialogEditor .dlg-details input{flex:1 1 270px;max-width:520px;font-size:16px;font-weight:550}
+.dlg-details .link{margin-left:auto}
+.dlg-lines{display:grid;gap:14px;margin:18px 0}
+.dlg-line{min-width:0;margin:0;padding:16px 18px;background:var(--field);border-radius:14px;border:1px solid var(--edge)}
+.dlg-line:focus-within,.dlg-line.dlg-current{border-color:color-mix(in srgb,var(--accent) 70%,var(--edge))}
+.dlg-options select{flex:1 1 0;max-width:235px;appearance:auto;padding:0 10px;height:38px;background:var(--sheet)}
+.dlg-options select.dlg-missing,.dlg-remove:enabled:hover{color:var(--red)}
+.dlg-order{gap:4px;margin-left:auto}
+.dlg-order b{font:600 13px var(--mono);color:var(--accent);border-radius:8px;padding:8px 9px;background:var(--accentbg);margin-right:5px}
+.dlg-order .icon:disabled{opacity:.25}
+.dlg-up svg{transform:rotate(180deg)}
+.dlg-line textarea{font-size:17px;padding:0;margin:14px 0 8px;line-height:1.55;border:none;background:transparent;outline:0}
+.dlg-bottom{flex-wrap:wrap}
+.dlg-delay{font-size:13px;font-weight:450;color:var(--dim);white-space:nowrap;gap:9px}
+.dlg-delay input{width:clamp(92px,13vw,180px);margin:0;cursor:pointer}
+.dlg-delay output{font:12px var(--mono);color:var(--accent);background:var(--accentbg);padding:3px 7px;border-radius:6px}
+.dlg-tools{margin-left:auto;gap:9px}
+.dlg-tools .round{width:36px;height:36px}
+.dlg-tools .round:disabled{background:var(--soft);color:var(--dim)}
+.dlg-tools .outline{padding:8px 12px;font-size:13px}
+.dlg-tools .outline svg{color:var(--accent);height:16px;width:16px}
+.dlg-tools .meta{font:12px var(--mono)}
+.dlg-actions{flex-wrap:wrap}
+.dlg-actions .meta{margin-right:auto}
+.dlg-actions .link{color:var(--red)}
+#dialogEditor p[role=status]:not(:empty){margin-top:10px;text-align:right;color:var(--mint)}
+@media(max-width:980px){
+ .bar nav{gap:12px;margin-left:0}
+ #openDialog svg{display:none}
+}
+@media(max-width:680px){
+ .bar #status{display:none}
+ .bar nav{gap:10px}
+ .dlg-line{padding:13px}
+ .dlg-options{gap:8px;flex-wrap:wrap}
+ .dlg-order{order:-1;width:100%}
+ .dlg-order b{margin-right:auto}
+ .dlg-options select{max-width:none;font-size:13px}
+ .dlg-line textarea{font-size:16px}
+ .dlg-delay{flex:1 1 100%;font-size:12px}
+ .dlg-delay input{min-width:36px;flex:1}
+ .dlg-actions .primary{flex:1 1 100%}
+ .dlg-actions .meta{margin-left:auto;margin-right:0}
+ .dlg-actions .outline{font-size:13px;gap:6px;padding:9px}
+ .dlg-details{gap:9px}
+ .dlg-details .meta{font-size:12px;flex:1 1 134px}
+}
+@media(max-width:465px){
+ .bar .logo svg{display:none}
+ .bar nav{gap:9px}
+}
+@media(max-width:360px){
+ .bar{gap:5px}
+ .bar .logo{font-size:14px}
+ .bar nav button{font-size:12px}
+ .bar nav{gap:6px}
+ .bar .logo{font-size:13px}
+ .bar #theme{padding:4px}
+}

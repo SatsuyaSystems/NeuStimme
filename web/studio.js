@@ -97,7 +97,6 @@ for(const [id,title] of Object.entries(tagLabels)){
 }
 $("moreTags").onclick=()=>$("tags").showModal();
 for (const button of document.querySelectorAll("[data-tag]")) button.onclick=()=>{
-  if(generating)return;
   const a=input.selectionStart,b=input.selectionEnd;
   const tag=(a&&!/\s/.test(input.value[a-1])?" ":"")+"["+button.dataset.tag+"] ";
   if($("tags").open)$("tags").close();
@@ -150,20 +149,31 @@ function selectTrack(clip) {
   }
   track.src=clip.url;
   $("saveCurrent").href=clip.url+"?download=1";
-  $("trackInfo").textContent=[voiceName(clip),moods[clip.emotion]||"Neutral",modeNames[clip.mode]].join(" · ");
+  $("trackInfo").textContent=clip.mode==="dialog"?clip.name:[voiceName(clip),moods[clip.emotion]||"Neutral",modeNames[clip.mode]].join(" · ");
   $("trackInfo").title=clip.text;
   $("seek").value=0;
   pendingWave=new AbortController();
-  fetch(clip.url,{signal:pendingWave.signal}).then(r=>r.arrayBuffer()).then(buf=>{
-    if(current!==clip||buf.byteLength<46) return;
-    const samples=new Int16Array(buf,44);
-    const bins=Math.min(750,samples.length);
-    for(let i=0;i<bins;i++){
-      let m=0;
-      const end=Math.floor((i+1)*samples.length/bins);
-      for(let j=Math.floor(i*samples.length/bins);j<end;j++)m=Math.max(m,Math.abs(samples[j]));
-      peaks.push(m/32768);
+  // Read PCM incrementally. A dialogue can be too large for one ArrayBuffer.
+  fetch(clip.url,{signal:pendingWave.signal}).then(async response=>{
+    const size = Number(response.headers.get("Content-Length"))-44;
+    if (!response.ok || !response.body || size<2 || !Number.isFinite(size)) return;
+    const bins = Math.min(750,Math.floor(size/2));
+    const values = new Array(bins).fill(0);
+    const reader = response.body.getReader();
+    let offset = -44, low = 0;
+    while(true) {
+      const {value,done} = await reader.read();
+      if (current!==clip) return;
+      if (done) break;
+      for(let i=0;i<value.length;i++,offset++){
+        if (offset<0) continue;
+        if (!(offset&1)) {low=value[i];continue;}
+        const bin = Math.floor((offset-1)*bins/size);
+        const amplitude = Math.abs(((value[i]<<24)>>16)+low)/32768;
+        if(amplitude>values[bin]) values[bin]=amplitude;
+      }
     }
+    peaks = values;
     drawWave();
   }).catch(()=>{});
   syncButtons();timeChanged();

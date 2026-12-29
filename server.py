@@ -53,6 +53,8 @@ EMOTIONS = ('', 'angry', 'sad', 'whisper', 'laughing', 'excited', 'sigh', 'screa
 LOCK = threading.Lock()
 WRITE = threading.RLock()
 CURRENT = {}
+PENDING = {}  # FIFO insertion order, one copy of each validated job.
+QUEUE_CHANGED = threading.Condition(WRITE)
 FINISHED = {}  # Only job IDs, clip IDs and safe errors. No text or audio here.
 CANCEL = threading.Event()
 ID = r'[0-9a-f]{32}'
@@ -260,7 +262,7 @@ def save(folder, audio, **fields):
 
 def remove(kind, key):
     with WRITE:
-        if kind == 'voices' and LOCK.locked():
+        if kind == 'voices' and (LOCK.locked() or any(task['key']==key for task in PENDING.values())):
             raise Problem(BUSY, 409)
         folder = DATA / kind
         if not (folder / (key+'.json')).is_file(): raise Problem(NOT_FOUND,404)
@@ -346,21 +348,45 @@ def recognize(raw, language):
             raise Problem(messages.get(result.stderr.strip(),'Whisper failed. You can enter the transcript manually.'),422)
         return {'transcript':result.stdout.strip()}
 
-def upload(fields):
+def upload(fields, key=None):
+    if not isinstance(fields,dict): raise Problem('Invalid input.')
     name = required(fields,'name',60,'Name')
     if name.casefold() in ('zufallsstimme','random voice'):
         raise Problem('Choose a different name for the reference.')
     transcript = required(fields,'transcript',1200,'Transcript')
-    raw = fields['file']
-    if not raw or len(raw)>MAX_AUDIO: raise Problem('Choose a file up to 25 MiB.')
+    raw = fields.get('file')
+    if (not key or 'file' in fields) and (not isinstance(raw,bytes) or not 0<len(raw)<=MAX_AUDIO):
+        raise Problem('Choose a file up to 25 MiB.')
     with tempfile.TemporaryDirectory(dir=DATA) as d:
         src, dst = Path(d)/'upload', Path(d)/'reference.wav'
-        src.write_bytes(raw)
-        seconds = convert(src, dst, 'voice')
+        if raw:
+            src.write_bytes(raw)
+            seconds = convert(src, dst, 'voice')
         with WRITE:
-            if any(row['name'].casefold()==name.casefold() for row in entries(VOICES)):
+            if any(row['id']!=key and row['name'].casefold()==name.casefold() for row in entries(VOICES)):
                 raise Problem('A voice with this name already exists.',409)
-            return save(VOICES, dst, name=name, transcript=transcript, seconds=seconds)
+            if not key:
+                return save(VOICES, dst, name=name, transcript=transcript, seconds=seconds)
+            if LOCK.locked() or any(task['key']==key for task in PENDING.values()): raise Problem(BUSY,409)
+            meta, audio = VOICES/(key+'.json'), VOICES/(key+'.wav')
+            if not meta.is_file() or not audio.is_file(): raise Problem(NOT_FOUND,404)
+            previous = json.loads(meta.read_text(encoding='utf-8'))
+            record = dict(previous, name=name, transcript=transcript, updated=now())
+            if raw: record['seconds'] = seconds
+            draft = Path(d)/'voice.json'
+            draft.write_text(json.dumps(record,ensure_ascii=False,indent=2),encoding='utf-8')
+            if raw or previous['transcript']!=transcript:
+                (VOICES/(key+'.s2voice')).unlink(missing_ok=True)
+            if raw:
+                # Restore the old recording if the metadata write fails.
+                backup = Path(d)/'original.wav'
+                shutil.copyfile(audio, backup)
+                dst.replace(audio)
+            try: draft.replace(meta)
+            except OSError:
+                if raw: backup.replace(audio)
+                raise
+            return record
 
 def chunks(text):
     # Keep one utterance comfortably below the 1024-frame codec budget.
@@ -418,8 +444,10 @@ def plans(mode, free, model=DEFAULT_MODEL):
     if mode=='cuda': return [full]
     if mode=='hybrid': return [mixed]
     free = (free or 0) - (MODELS[model][0]-MODELS[DEFAULT_MODEL][0])//(1024**2)
-    return [plan for minimum,plan in ((5350,full), (3700,split_codec), (2900,mixed), (0,cpu))
-            if free>=minimum]
+    # Larger quantizations can make the adjusted VRAM budget negative. The CPU
+    # path does not use VRAM and must still be available in that case.
+    return [plan for minimum,plan in ((5350,full), (3700,split_codec), (2900,mixed))
+            if free>=minimum] + [cpu]
 
 def check_cancelled():
     if CANCEL.is_set(): raise Problem('Generation cancelled.',409)
@@ -463,19 +491,59 @@ def memory_free():
                        if line.startswith('MemAvailable:'))) // 1024
     return ram, None if CPU_ONLY else gpu()[1]
 
+IDLE_FILE = DATA/'idle-minutes.txt'
+IDLE_CHOICES = (0,5,15,30,60)
+
 class Resident:
     """Lifecycle changes run under LOCK. Cancellation can interrupt blocking I/O."""
     def __init__(self):
         self.proc = self.config = self.pending = None
         self.port = None
         self.restoring = False
+        self.vram_footprint = 0
+        self.retry_after = {}
+        self.timer = None
+        try:
+            minutes = int(IDLE_FILE.read_text(encoding='ascii'))
+        except (OSError,ValueError):
+            minutes = 0
+        self.idle_minutes = minutes if minutes in IDLE_CHOICES else 0
 
     def status(self):
         with WRITE:
             config = self.config or (self.pending and self.pending[0])
             return dict(model=config[0] if config else None, device=config[1][0] if config else None,
                         loaded=bool(self.config and self.proc and self.proc.poll() is None),
+                        idle_minutes=self.idle_minutes,
                         restoring=bool(self.pending or self.restoring), whisper=WHISPER_LOCK.locked())
+
+    def set_idle(self, minutes):
+        if type(minutes) is not int or minutes not in IDLE_CHOICES: raise Problem('Invalid input.')
+        with WRITE:
+            tmp = IDLE_FILE.with_suffix('.tmp')
+            tmp.write_text(str(minutes),encoding='ascii')
+            tmp.replace(IDLE_FILE)
+            self.idle_minutes = minutes
+            self.arm_idle()
+            return self.status()
+
+    def arm_idle(self):
+        with WRITE:
+            if self.timer: self.timer.cancel()
+            self.timer = None
+            if self.idle_minutes and self.config:
+                self.timer = threading.Timer(self.idle_minutes*60, self.expire)
+                self.timer.daemon = True
+                self.timer.start()
+
+    def expire(self):
+        with WRITE:
+            if threading.current_thread() is not self.timer: return
+            if WHISPER_LOCK.locked() or PENDING or not LOCK.acquire(blocking=False):
+                self.arm_idle()
+                return
+        try: self.stop()
+        finally: LOCK.release()
 
     def interrupt(self):
         with WRITE:
@@ -484,27 +552,49 @@ class Resident:
 
     def stop(self):
         with WRITE:
+            if self.timer: self.timer.cancel()
+            self.timer = None
             self.interrupt()
             proc = self.proc
             self.config = self.proc = self.pending = None
+            self.vram_footprint = 0
         if proc: proc.wait()
+
+    def cooldown(self, model, plan):
+        # A failed GPU plan can look feasible immediately after freeing its memory.
+        if plan[1]: self.retry_after[model,plan] = time.monotonic() + 45
+
+    def automatic(self, free, model):
+        return [plan for plan in plans('auto', free, model)
+                if time.monotonic() >= self.retry_after.get((model,plan), 0)]
 
     def options(self, playback, mode, model, opts):
         with WRITE: self.pending = None
         if playback != 'standard' and self.config and self.proc.poll() is None:
             current, plan, trim, dynamic = self.config
-            # The loaded model already occupies VRAM. Reuse its plan before
-            # considering smaller fallback plans, even when free VRAM is low.
             allowed = plans(mode, 99999, model)
             if (current, trim, dynamic)==(model, opts['trim'], opts['dynamic']) and plan in allowed:
-                return allowed[allowed.index(plan):]
+                if mode!='auto' or CPU_ONLY: return [plan]
+                free = gpu()[1]
+                if plan[1] and free is not None and free < 256:
+                    self.cooldown(model, plan)
+                else:
+                    # Credit estimated worker memory, with extra headroom to
+                    # avoid repeated reloads when desktop usage fluctuates.
+                    budget = (free or 0) + self.vram_footprint - 384
+                    better = self.automatic(budget, model)[0]
+                    if free is None or allowed.index(better) >= allowed.index(plan):
+                        return allowed[allowed.index(plan):]
         self.stop()
-        return plans(mode, gpu()[1], model)
+        if mode!='auto' or CPU_ONLY: return plans(mode, None, model)
+        return self.automatic(gpu()[1], model)
 
     def start(self, config):
         if self.config == config and self.proc.poll() is None: return
         self.stop()
         model, (_, layers, codec), trim, dynamic = config
+        # Estimate reclaimable VRAM only for hybrid plans that may upgrade.
+        before = gpu()[1] if layers and codec=='--codec-cpu' else None
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))
             self.port = sock.getsockname()[1]
@@ -525,7 +615,11 @@ class Resident:
                 check_cancelled()
                 try:
                     with socket.create_connection(('127.0.0.1', self.port), timeout=.2):
+                        if before is not None:
+                            after = gpu()[1]
+                            if after is not None: self.vram_footprint = max(0, before-after)
                         with WRITE: self.config = config
+                        self.arm_idle()
                         return
                 except OSError:
                     time.sleep(.08)
@@ -549,12 +643,13 @@ class Resident:
 
     def resume(self):
         # A newer job or explicit unload clears pending under LOCK.
+        failures = 0
         while True:
             with LOCK:
                 if not self.pending:
                     self.restoring = False
                     return
-                if not WHISPER_LOCK.locked():
+                if not WHISPER_LOCK.locked() and not PENDING:
                     config, minimum, gpu_min = self.pending
                     ram, vram = memory_free()
                     if ram >= minimum and (vram or 0) >= gpu_min:
@@ -563,11 +658,16 @@ class Resident:
                             self.start(config)
                             logging.info('s2 restored after Whisper')
                         except (OSError, Problem):
-                            logging.warning('s2 restore failed. Will load on next request.')
-                        finally:
+                            failures += 1
+                            if failures < 3 and not CANCEL.is_set():
+                                with WRITE: self.pending = (config, minimum, gpu_min)
+                                logging.info('Retrying s2 restore after Whisper')
+                            else:
+                                logging.warning('s2 restore failed. Will load on next request.')
+                        if not self.pending:
                             self.restoring = False
-                        return
-            time.sleep(3)
+                            return
+            time.sleep(3 * (1 + failures))
 
 RESIDENT = Resident()
 
@@ -578,7 +678,7 @@ def render_resident(text, reference, path, plan, opts, model, feed, gap):
             prepare(reference, path.parent, model)
     with WRITE:
         check_cancelled()
-        CURRENT.update(mode=plan[0])
+        if CURRENT: CURRENT.update(mode=plan[0])
     live = feed is not None
     params = dict(temperature=opts['temperature'], top_p=opts['top_p'], top_k=opts['top_k'],
                   n_threads=8, max_new_tokens=min(1024, max(192, len(text)*3+100)),
@@ -622,10 +722,119 @@ def render_resident(text, reference, path, plan, opts, model, feed, gap):
     except (OSError,http.client.HTTPException):
         RESIDENT.stop()
         check_cancelled()
+        RESIDENT.cooldown(model, plan)
         if sent: raise Problem('Live audio was interrupted. Try Turbo.',502)
         return False
     finally:
         if conn: conn.close()
+        RESIDENT.arm_idle()
+
+class StreamTiming:
+    """Track PCM arrival times without keeping a second copy of the audio."""
+    def __init__(self):
+        self.started = time.monotonic()
+        self.first = None
+        self.audio = self.lag = 0.0
+
+    def send(self, block):
+        if not block: return
+        now = time.monotonic()
+        if self.first is None: self.first = now
+        self.lag = max(self.lag, now - self.first - self.audio)
+        self.audio += len(block) / 88200
+
+    def report(self, model, device, load, turbo, duration):
+        elapsed = time.monotonic() - self.started
+        if self.first is None or min(duration, self.audio, turbo, elapsed) <= 0:
+            raise Problem('Benchmark failed. Try a smaller model.',502)
+        # RTF includes the wait for the first chunk. Measure buffer demand
+        # separately, from PCM arrivals after the first chunk.
+        buffer = min(4.0, max(0.65, self.lag + 0.4))
+        live_rtf = elapsed/self.audio
+        return dict(model=model,device=device,load_seconds=round(load,3),
+                    turbo_seconds=round(turbo,3),turbo_audio=round(duration,3),
+                    turbo_rtf=round(turbo/duration,3),live_seconds=round(elapsed,3),
+                    live_audio=round(self.audio,3),live_rtf=round(live_rtf,3),
+                    first_audio=round(self.first-self.started,3),buffer_seconds=round(buffer,2),
+                    playback='live' if live_rtf<=1 and buffer < self.audio else 'turbo')
+
+def measure_model(model):
+    # Never use a user's script or voice. Identical text, warm engine and
+    # device in both passes. Actual output durations vary, so compare RTF.
+    sample = 'The morning sun is shining over the lake.'
+    with tempfile.TemporaryDirectory(dir=DATA) as d:
+        raw, pcm = Path(d)/'test.wav', Path(d)/'pcm.wav'
+        for plan in RESIDENT.options('turbo','auto',model,DEFAULTS):
+            check_cancelled()
+            started = time.monotonic()
+            try:
+                RESIDENT.start((model,plan,DEFAULTS['trim'],DEFAULTS['dynamic']))
+            except OSError:
+                RESIDENT.cooldown(model,plan)
+                continue
+            ready_at = time.monotonic()
+            if not render_resident(sample,None,raw,plan,DEFAULTS,model,None,0): continue
+            turbo = time.monotonic()-ready_at
+            duration = convert(raw,pcm,'clip')
+            timing = StreamTiming()
+            if render_resident(sample,None,raw,plan,DEFAULTS,model,timing,0):
+                return timing.report(model,plan[0],ready_at-started,turbo,duration)
+    raise Problem('Benchmark failed. Try a smaller model.',502)
+
+BENCHMARK = {}
+
+def cancel_benchmark(key):
+    with WRITE:
+        if BENCHMARK.get('id') != key: return False
+        CANCEL.set()
+        RESIDENT.interrupt()
+        return True
+
+def benchmark(fields):
+    if not isinstance(fields,dict): raise Problem('Invalid input.')
+    if set(fields)=={'idle_minutes'}: return RESIDENT.set_idle(fields['idle_minutes'])
+    if set(fields)=={'cancel'}:
+        key=fields['cancel']
+        if not isinstance(key,str) or not re.fullmatch(ID,key): raise Problem('Invalid job ID.')
+        return {'cancelled':cancel_benchmark(key)}
+    if not fields.keys() <= {'id','model'}: raise Problem('Invalid input.')
+    key=fields.get('id',uuid.uuid4().hex)
+    if not isinstance(key,str) or not re.fullmatch(ID,key): raise Problem('Invalid job ID.')
+    model=fields.get('model',DEFAULT_MODEL)
+    if not isinstance(model,str) or model not in MODELS: raise Problem('Unknown model.')
+    if not installed(model): raise Problem('Download the selected model first.',409)
+    if not ready(): raise Problem('Model or program missing. Run the installer again.',503)
+    with WRITE:
+        if WHISPER_LOCK.locked() or RESIDENT.restoring:
+            raise Problem('Whisper is busy. Please try again shortly.',409)
+        if PENDING or not LOCK.acquire(blocking=False): raise Problem(BUSY,409)
+        CANCEL.clear()
+        BENCHMARK['id']=key
+    # Whisper may need the memory even in the middle of a long CPU pass.
+    finished=threading.Event()
+    def yield_to_whisper():
+        while not finished.wait(.2):
+            if WHISPER_LOCK.locked():
+                cancel_benchmark(key)
+                return
+    previous=None
+    try:
+        threading.Thread(target=yield_to_whisper,daemon=True).start()
+        RESIDENT.suspend(force=True)
+        previous=RESIDENT.pending
+        return measure_model(model)
+    finally:
+        finished.set()
+        with WRITE: BENCHMARK.clear()
+        try:
+            if not previous or CANCEL.is_set() or previous[0]!=RESIDENT.config:
+                RESIDENT.stop()
+                if previous:
+                    RESIDENT.pending=previous
+                    RESIDENT.restoring=True
+                    threading.Thread(target=RESIDENT.resume,daemon=True).start()
+        finally:
+            LOCK.release()
 
 def run_process(args, label, payload=None):
     env = engine_env()
@@ -706,6 +915,8 @@ def job_state(key):
     with WRITE:
         if CURRENT.get('id')==key:
             return dict(CURRENT,status='running')
+        if key in PENDING:
+            return dict(job_summary(PENDING[key]),status='queued')
         completed=FINISHED.get(key)
         if completed is None:
             raise Problem('Job not found. Check your history.',404)
@@ -713,6 +924,52 @@ def job_state(key):
         record=CLIPS/(completed['clip']+'.json')
         if not record.is_file(): raise Problem('The recording has already been deleted.',410)
         return dict(id=key,status='done',result=json.loads(record.read_text(encoding='utf-8')))
+
+def job_summary(task):
+    return dict(id=task['task_id'], total=len(task['parts']), mode=task['mode'],
+                voice_id=task['key'], model=task['model'], text=task['text'][:100],
+                playback=task['playback'])
+
+def queue_state():
+    with WRITE:
+        active = [dict(CURRENT,status='running')] if CURRENT.get('id') else []
+        waiting = [dict(job_summary(task), status='queued') for task in PENDING.values()]
+        return dict(items=active+waiting, busy=LOCK.locked(), whisper=WHISPER_LOCK.locked())
+
+def record_outcome(task_id, outcome):
+    FINISHED[task_id] = outcome
+    while len(FINISHED)>128: FINISHED.pop(next(iter(FINISHED)))
+
+def cancel_job(request):
+    key = request.get('id') if isinstance(request,dict) else None
+    if not isinstance(key,str) or not re.fullmatch(ID,key): raise Problem('Invalid job ID.')
+    with WRITE:
+        if key in PENDING:
+            del PENDING[key]
+            record_outcome(key, dict(id=key,status='failed',error='Generation cancelled.'))
+        elif key == CURRENT.get('id'):
+            CANCEL.set()
+            RESIDENT.interrupt()
+        else:
+            raise Problem('Generation has already finished.',409)
+
+def begin_job(task):
+    CANCEL.clear()
+    if task['playback']=='live': FEEDS[task['task_id']]=LiveFeed()
+    CURRENT.update(job_summary(task), part=1, started=time.time())
+
+def process_queue():
+    # The worker waits without holding WRITE. A waiting Whisper transcription
+    # gets the next turn before any queued synthesis starts.
+    while True:
+        with QUEUE_CHANGED:
+            QUEUE_CHANGED.wait_for(lambda: bool(PENDING))
+            if WHISPER_LOCK.locked() or not LOCK.acquire(blocking=False):
+                QUEUE_CHANGED.wait(timeout=.25)
+                continue
+            task = PENDING.pop(next(iter(PENDING)))
+            begin_job(task)
+        background(**task)
 
 def generate(fields, job_id=None):
     if not isinstance(fields,dict): raise Problem('Invalid input.')
@@ -726,33 +983,36 @@ def generate(fields, job_id=None):
     if not isinstance(model,str) or model not in MODELS: raise Problem('Unknown model.')
     playback=fields.get('playback','standard')
     if playback not in ('standard','turbo','live'): raise Problem('Invalid input.')
-    parts = list(segments(text,opts))
     task_id = job_id or uuid.uuid4().hex
+    task = dict(task_id=task_id,parts=list(segments(text,opts)),opts=opts,mode=mode,key=key,
+                emotion=emotion,text=text,model=model,playback=playback)
     with WRITE:
         # A retry after a lost HTTP response must not start a second render.
-        if job_id and (job_id in FINISHED or CURRENT.get('id')==job_id):
+        if job_id and (job_id in FINISHED or job_id in PENDING or CURRENT.get('id')==job_id):
             return job_state(job_id)
         if not installed(model): raise Problem('Download the selected model first.',409)
-        if WHISPER_LOCK.locked(): raise Problem('Whisper is busy. Please try again shortly.',409)
-        if not LOCK.acquire(blocking=False): raise Problem(BUSY,409)
-        CANCEL.clear()
-        if playback=='live': FEEDS[task_id]=LiveFeed()
-        CURRENT.update(id=task_id, part=1, total=len(parts), mode=mode, playback=playback)
-        args=(task_id,parts,opts,mode,key,emotion,text,model,playback)
+        if key and not (VOICES/(key+'.json')).is_file(): raise Problem('Voice not found.',404)
+        if PENDING or WHISPER_LOCK.locked() or not LOCK.acquire(blocking=False):
+            if not job_id: raise Problem(BUSY,409)
+            if len(PENDING)>=50: raise Problem('Queue full. Try again after a recording finishes.',409)
+            PENDING[task_id]=task
+            QUEUE_CHANGED.notify()
+            return job_state(task_id)
+        begin_job(task)
         if job_id:
             try:
-                threading.Thread(target=background,args=args,daemon=True).start()
+                threading.Thread(target=background,kwargs=task,daemon=True).start()
             except Exception:
                 CURRENT.clear()
                 FEEDS.pop(task_id,None)
                 LOCK.release()
                 raise
             return dict(CURRENT,status='running')
-    return run_job(*args)
+    return run_job(**task)
 
-def background(*args):
+def background(**task):
     try:
-        run_job(*args)
+        run_job(**task)
     except Problem as e:
         logging.warning('Auftrag beendet (Status %d)',e.status)
 
@@ -814,7 +1074,7 @@ def run_job(task_id,parts,opts,mode,key,emotion,text,model,playback):
                               settings=opts,requested_mode=mode,model=model,playback=playback)
                 outcome=dict(id=task_id,status='done',clip=result['id'])
                 CURRENT.clear()
-                FINISHED[task_id]=outcome
+                record_outcome(task_id,outcome)
                 return result
     except Problem as e:
         outcome['error']=str(e)
@@ -827,14 +1087,59 @@ def run_job(task_id,parts,opts,mode,key,emotion,text,model,playback):
         raise Problem(outcome['error'],500)
     finally:
         with WRITE:
-            FINISHED[task_id]=outcome
+            record_outcome(task_id,outcome)
             if task_id in FEEDS: FEEDS.pop(task_id).send()
             if CANCEL.is_set() and RESIDENT.proc: RESIDENT.stop()
-            while len(FINISHED)>32: FINISHED.pop(next(iter(FINISHED)))
             CURRENT.clear()
             LOCK.release()
+            QUEUE_CHANGED.notify()
+
+def join_dialog(fields):
+    """Assemble local mono clips without loading the complete dialogue into RAM."""
+    if not isinstance(fields,dict): raise Problem('Invalid input.')
+    name = required(fields,'name',80,'Name')
+    lines = fields.get('lines')
+    if not isinstance(lines,list) or not 1<=len(lines)<=50: raise Problem('Invalid input.')
+    segments = []
+    for line in lines:
+        if not isinstance(line,dict): raise Problem('Invalid input.')
+        key, pause = line.get('clip'), line.get('pause_ms',0)
+        if (not isinstance(key,str) or not re.fullmatch(ID,key) or
+                type(pause) is not int or not 0<=pause<=5000):
+            raise Problem('Invalid input.')
+        segments.append(dict(clip=key,pause_ms=pause))
+    script = []
+    with tempfile.TemporaryDirectory(dir=DATA) as d:
+        path = Path(d)/'dialog.wav'
+        with wave.open(str(path),'wb') as out:
+            out.setparams((1,2,44100,0,'NONE','not compressed'))
+            for line in segments:
+                key = line['clip']
+                with WRITE:
+                    try:
+                        record = json.loads((CLIPS/(key+'.json')).read_text(encoding='utf-8'))
+                        if record.get('mode')=='dialog': raise Problem('Invalid input.')
+                        audio = wave.open(str(CLIPS/(key+'.wav')),'rb')
+                    except FileNotFoundError:
+                        raise Problem('A line is missing. Generate it again before exporting.',404)
+                script.append(record['text'])
+                with audio:
+                    if audio.getparams()[:3]!=(1,2,44100):
+                        raise Problem('Unexpected sample rate.',422)
+                    while frames := audio.readframes(32768):
+                        out.writeframesraw(frames)
+                out.writeframesraw(bytes(2*round(44100*line['pause_ms']/1000)))
+            seconds = round(out.getnframes()/44100,3)
+        return save(CLIPS,path,name=name,mode='dialog',lines=segments,text='\n'.join(script),
+                    seconds=seconds,voice_id='',voice='',emotion='')
 
 STATIC = {
+    '/queue.js': ('queue.js','text/javascript; charset=utf-8'),
+    '/voices.js': ('voices.js','text/javascript; charset=utf-8'),
+    '/dialog.js': ('dialog.js','text/javascript; charset=utf-8'),
+    '/dialog.css': ('dialog.css','text/css; charset=utf-8'),
+    '/performance.css': ('performance.css','text/css; charset=utf-8'),
+    '/voices.css': ('voices.css','text/css; charset=utf-8'),
     '/': ('index.html','text/html; charset=utf-8'),
     '/style.css': ('style.css','text/css; charset=utf-8'),
     '/modes.js': ('modes.js','text/javascript; charset=utf-8'),
@@ -854,12 +1159,12 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection=True
         self.json({'error':f'HTTP {code} – request could not be processed.'},code)
 
-    def send(self, code, data, mime, headers=None):
+    def send_metadata(self, code, size, mime, headers=None):
         if code>=400:
             logging.warning('HTTP %s %d', self.command if self.command in ('GET','POST','DELETE','HEAD') else 'request',code)
         self.send_response(code)
         self.send_header('Content-Type', mime)
-        self.send_header('Content-Length', str(len(data)))
+        self.send_header('Content-Length', str(size))
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Cross-Origin-Resource-Policy','same-origin')
@@ -867,6 +1172,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Security-Policy', "default-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'")
         for k,v in (headers or {}).items(): self.send_header(k,v)
         self.end_headers()
+
+    def send(self, code, data, mime, headers=None):
+        self.send_metadata(code,len(data),mime,headers)
         if self.command!='HEAD': self.wfile.write(data)
 
     def json(self, data, code=200):
@@ -881,24 +1189,35 @@ class Handler(BaseHTTPRequestHandler):
         return body
 
     def audio(self, kind, key, download):
+        # A dialogue can be many minutes long. Stream just the requested
+        # range, keeping neither the whole WAV nor the write lock in memory.
+        path = DATA / kind / (key+'.wav')
         with WRITE:
-            path = DATA / kind / (key+'.wav')
             if not path.is_file(): raise Problem(NOT_FOUND,404)
-            data = path.read_bytes()
-        headers = {'Accept-Ranges':'bytes'}
-        if download: headers['Content-Disposition'] = f'attachment; filename="NeuStimme-{key[:10]}.wav"'
-        byte_range = self.headers.get('Range')
-        if byte_range:
-            size = len(data)
-            match = re.fullmatch(r'bytes=(\d{0,16})-(\d{0,16})',byte_range)
-            first, last = match.groups() if match else ('','')
-            start = int(first) if first else max(size-int(last or 0),0)
-            end = min(int(last),size-1) if first and last else size-1
-            if end<start:
-                return self.send(416,b'','audio/wav',{'Content-Range':f'bytes */{size}'})
-            headers['Content-Range']=f'bytes {start}-{end}/{size}'
-            return self.send(206,data[start:end+1],'audio/wav',headers)
-        self.send(200,data,'audio/wav',headers)
+            audio = path.open('rb')
+        with audio:
+            size = os.fstat(audio.fileno()).st_size
+            headers = {'Accept-Ranges':'bytes'}
+            if download: headers['Content-Disposition'] = f'attachment; filename="NeuStimme-{key[:10]}.wav"'
+            byte_range = self.headers.get('Range')
+            start, end = 0, size-1
+            if byte_range:
+                match = re.fullmatch(r'bytes=(\d{0,16})-(\d{0,16})',byte_range)
+                first, last = match.groups() if match else ('','')
+                start = int(first) if first else max(size-int(last or 0),0)
+                end = min(int(last),size-1) if first and last else size-1
+                if end<start:
+                    return self.send(416,b'','audio/wav',{'Content-Range':f'bytes */{size}'})
+                headers['Content-Range']=f'bytes {start}-{end}/{size}'
+            remaining = end-start+1
+            self.send_metadata(206 if byte_range else 200,remaining,'audio/wav',headers)
+            if self.command=='HEAD': return
+            audio.seek(start)
+            while remaining:
+                block = audio.read(min(remaining,128*1024))
+                if not block: break
+                self.wfile.write(block)
+                remaining -= len(block)
 
     def live_audio(self,key):
         with WRITE: feed=FEEDS.get(key)
@@ -958,13 +1277,14 @@ class Handler(BaseHTTPRequestHandler):
             if match: return self.live_audio(match.group(1))
             match=re.fullmatch(r'/api/jobs/('+ID+r')',p)
             if match: return self.json(job_state(match.group(1)))
+            if p=='/api/queue': return self.json(queue_state())
             if p=='/api/progress':
                 with WRITE: job = CURRENT.copy()
                 return self.json(job)
             if p=='/api/state':
                 device, free = gpu()
                 return self.json(dict(device=device,free_mb=free,engine=RESIDENT.status(),cpu_only=CPU_ONLY,busy=LOCK.locked(),ready=ready() and any(installed(k) for k in MODELS),**model_state(),
-                                      voices=entries(VOICES),clips=entries(CLIPS)))
+                                      queue=queue_state(),voices=entries(VOICES),clips=entries(CLIPS)))
             match = re.fullmatch(r'/audio/(voices|clips)/('+ID+r')\.wav',p)
             if match: return self.audio(*match.groups(),url.query=='download=1')
         if self.command=='DELETE':
@@ -972,27 +1292,30 @@ class Handler(BaseHTTPRequestHandler):
             if match: return self.json(remove(*match.groups()))
         if self.command=='POST':
             mime = self.headers.get_content_type()
+            if p=='/api/benchmark' and mime=='application/json':
+                return self.json(benchmark(json.loads(self.body(256))))
             if p=='/api/unload' and mime=='application/json':
                 if json.loads(self.body(256))!={}: raise Problem('Invalid input.')
                 if not LOCK.acquire(blocking=False): raise Problem(BUSY,409)
                 try: RESIDENT.stop()
                 finally: LOCK.release()
                 return self.json(RESIDENT.status())
+            if p=='/api/dialog' and mime=='application/json':
+                return self.json(join_dialog(json.loads(self.body(16384))),201)
             if p=='/api/cancel' and mime=='application/json':
-                request = json.loads(self.body(256))
-                with WRITE:
-                    if not CURRENT or not isinstance(request,dict) or request.get('id')!=CURRENT['id']:
-                        raise Problem('Generation has already finished.',409)
-                    CANCEL.set()
-                    RESIDENT.interrupt()
+                cancel_job(json.loads(self.body(256)))
                 return self.json({'ok':True})
             if p=='/api/transcribe':
                 if mime!='application/octet-stream': raise Problem('Select a file.')
                 return self.json(transcribe(self.body(MAX_AUDIO),self.headers.get('X-Whisper-Language','auto')))
-            if p=='/api/voices':
-                if mime!='multipart/form-data': raise Problem('Select a file.')
-                fields = parse_form(self.headers['Content-Type'], self.body(MAX_AUDIO+32768))
-                return self.json(upload(fields),201)
+            match = re.fullmatch(r'/api/voices/('+ID+r')',p)
+            if p=='/api/voices' or match:
+                if match and mime=='application/json':
+                    fields = json.loads(self.body(32768))
+                elif mime=='multipart/form-data':
+                    fields = parse_form(self.headers['Content-Type'], self.body(MAX_AUDIO+32768))
+                else: raise Problem('Select a file.')
+                return self.json(upload(fields,match.group(1) if match else None),200 if match else 201)
             if p=='/api/models' and mime=='application/json':
                 fields=json.loads(self.body(256))
                 if not isinstance(fields,dict): raise Problem('Invalid input.')
@@ -1012,7 +1335,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(job_id,str) or not re.fullmatch(ID,job_id):
                     raise Problem('Invalid job ID.')
                 result=generate(fields,job_id)
-                return self.json(result,202 if result['status']=='running' else 200)
+                return self.json(result,202 if result['status'] in ('running','queued') else 200)
             if p=='/api/generate':
                 if mime!='application/json': raise Problem('Expected JSON.')
                 return self.json(generate(json.loads(self.body(32768))),201)
@@ -1042,6 +1365,7 @@ if __name__=='__main__':
             threading.Timer(0.35,webbrowser.open,args=[f'http://127.0.0.1:{PORT}/']).start()
         print(f'NeuStimme running at http://127.0.0.1:{PORT}',flush=True)
         signal.signal(signal.SIGTERM,signal.default_int_handler)
+        threading.Thread(target=process_queue,daemon=True).start()
         try: server.serve_forever()
         except KeyboardInterrupt: pass
         finally:

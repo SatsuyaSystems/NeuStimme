@@ -1,0 +1,14 @@
+.modeHeading,.idleSetting,.perfChoice,#perfWorking{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.modeHeading .link{font-size:12px}
+#performanceDialog .idleSetting{margin-top:18px;justify-content:space-between}
+#performanceDialog .idleSetting label{margin:0}
+#idleMinutes{appearance:auto;width:auto;height:38px;padding:0 12px}
+.benchmarkHeader{margin-top:18px;padding-top:18px;border-top:1px solid var(--edge)}
+#perfWorking,.perfChoice{color:var(--mint);font-size:13px;margin-top:12px}
+#perfWorking:before{content:"";width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin 1s linear infinite}
+#perfTime{font:13px var(--mono);margin-left:auto}
+.perfGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:12px 0}
+.perfGrid>div{background:var(--field);border:1px solid var(--edge);border-radius:11px;padding:10px 12px;line-height:1.4}
+.perfGrid span{font-size:12px;color:var(--dim)}
+.perfGrid strong{display:block;color:var(--accent);font:500 19px var(--mono)}
+.perfChoice{justify-content:space-between;gap:4px 10px}

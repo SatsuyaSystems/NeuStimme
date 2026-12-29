@@ -12,7 +12,6 @@ const moods = Object.fromEntries([...emotion.options].map(opt => [opt.value, opt
 let state = {ready:false, busy:false, voices:[], clips:[]};
 let generating = false;
 let previewOnly = false;
-let job = {};
 let saving = false;
 let requestNumber = 0;
 let sampleUrl = "";
@@ -145,22 +144,14 @@ function showState() {
   $("readOnly").hidden=!previewOnly;
   $("generate").hidden=previewOnly;
   $("copyText").hidden=!previewOnly;
-  $("generate").disabled = previewOnly || busy || !state.ready;
-  $("generate").classList.toggle("busy", busy);
-  $("generate").querySelector("span").textContent = generating ? t("Generating …")
-    : state.busy ? t("Working …") : t("Generate speech");
-  for (const element of [voice,mode,emotion,$("example"),$("manage"),$("add"),$("reset"),$("advanced"),$("clear"),...document.querySelectorAll(".controls input,.inline-tags button")]) {
-    element.disabled = generating;
-  }
-  input.readOnly = generating;
+  $("generate").disabled = previewOnly || !!submitting || releasing || !state.ready;
+  $("generate").classList.toggle("busy",!!submitting);
+  $("generate").querySelector("span").textContent = busy ? t("Add to queue") : t("Generate speech");
   $("language").disabled = generating;
-  $("openModels").disabled = generating;
   if (state.models) renderModels();
-  for (const button of document.querySelectorAll(".restore")) button.disabled = generating;
-  for (const button of document.querySelectorAll("#add,#newVoice,.remove")) {
-    button.disabled=previewOnly || generating || (button.id==="deleteVoice" && busy);
+  for (const button of document.querySelectorAll("#add,#newVoice,.remove,.editVoice")) {
+    button.disabled=previewOnly || (busy && (button.id==="deleteVoice" || button.closest(".voiceItem")!==null));
   }
-  if (!generating) $("progress").textContent = state.busy ? t("Another job is running.") : "";
   deviceInfo();
 }
 function choose(id) {
@@ -182,16 +173,22 @@ function card(item, isVoice) {
     const player=node.querySelector("audio");
     player.src=item.url;
     player.setAttribute("aria-label",t("Preview {name}").replace("{name}",()=>item.name));
+    const edit = node.querySelector(".editVoice");
+    edit.setAttribute("aria-label",t("Edit {name}").replace("{name}",()=>item.name));
+    edit.onclick = () => openVoiceEditor(item);
     restore.onclick = () => {
       $("library").close();
       choose(item.id);
       input.focus();
     };
   } else {
-    title.textContent = [voiceName(item), moods[item.emotion] || "Neutral"].join(" · ");
+    const isDialog = item.mode==="dialog";
+    restore.hidden = isDialog;
+    title.textContent = isDialog ? item.name : [voiceName(item), moods[item.emotion] || "Neutral"].join(" · ");
     const stamp = new Date(item.created);
     const sub = document.createElement("span");
-    sub.textContent = [item.model||"Q4_K_M",playbackNames[item.playback]||"Standard",modeNames[item.mode],length, Number.isNaN(stamp.getTime()) ? "" : dates.format(stamp)]
+    const info = isDialog ? [t("Dialogue")] : [item.model||"Q4_K_M",playbackNames[item.playback]||"Standard",modeNames[item.mode]];
+    sub.textContent = [...info,length, Number.isNaN(stamp.getTime()) ? "" : dates.format(stamp)]
       .filter(Boolean).join(" · ");
     title.append(sub);
     description.textContent = item.text;
@@ -254,10 +251,12 @@ async function refresh() {
     if (n !== requestNumber) return;
     const changed = JSON.stringify(state.voices) !== JSON.stringify(fresh.voices);
     state = fresh;
+    updateQueue(state.queue);
     for (const opt of mode.options) opt.disabled=!!state.cpu_only && ["cuda","hybrid"].includes(opt.value);
     if (mode.selectedOptions[0]?.disabled) mode.value="auto";
     if (changed) renderVoices(voice.value || recalled("voice"));
     renderHistory();
+    document.dispatchEvent(new Event("studio-state"));
     showMessage("offline", state.ready ? "" : t("The speech model is not ready yet. NeuStimme will check again automatically."));
   } catch (error) {
     if (n !== requestNumber) return;
@@ -281,13 +280,13 @@ async function jobRequest(id, payload) {
     const reply=payload
       ? await api("/api/jobs","POST",{...payload,id},controller.signal)
       : await api("/api/jobs/"+id,"GET",undefined,controller.signal);
-    if(reply.id!==id || !(reply.status==="running" || (reply.status==="done" && reply.result?.id))) {
+    if(reply.id!==id || !(reply.status==="running" || reply.status==="queued" || (reply.status==="done" && reply.result?.id))) {
       throw Object.assign(new Error(t("Cannot read job status.")),{transport:true});
     }
     return reply;
   } finally {clearTimeout(timer)}
 }
-async function waitForResult(id,payload) {
+async function submitJob(id,payload) {
   let errors=0, firstError=null, retry=false, send=!!payload;
   while (true) {
     let reply;
@@ -305,28 +304,14 @@ async function waitForResult(id,payload) {
         send=false;
         if (++errors>5) throw new Error(e.message+t(" Check your history before trying again."));
       }
-      $("progress").textContent=t("Checking connection …");
+      showMessage("offline",t("Checking connection …"));
       await delay(Math.min(3000,errors*750));
       continue;
     }
-    if(reply.status==="done")return reply.result;
-    send=false;
-    firstError=null;
-    errors=0;
-    job=reply;
-    if (reply.playback==="live") listenLive(id);
-    $("cancel").hidden=false;
-    await delay(800);
+    if (errors) showMessage("offline");
+    return reply;
   }
 }
-$("cancel").onclick = async () => {
-  if (!job.id || !generating) return;
-  stopLive();
-  $("cancel").disabled = true;
-  try { await api("/api/cancel","POST",{id:job.id}); }
-  catch (error) { showMessage("err",error.message); }
-  finally { $("cancel").disabled = false; }
-};
 voice.onchange = voiceInfo;
 mode.onchange = () => {deviceInfo();saveSettings()};
 emotion.onchange = () => saveSettings();
@@ -338,52 +323,26 @@ $("example").onclick = () => {
 };
 $("studio").onsubmit = async event => {
   event.preventDefault();
-  if (previewOnly || !state.ready || generating || releasing || state.busy || !input.value.trim()) return;
-  stopAudio();
-  const id=jobKey();
-  if (playback==="live") prepareLive(id);
-  try {sessionStorage.setItem("neustimme.job",id)} catch {}
-  await followJob(id,{
-    playback, text:input.value.trim(), model:chosenModel, voice:voice.value, emotion:emotion.value, mode:mode.value, settings:settings
-  });
-};
-async function followJob(id,payload) {
-  generating = true;
+  if ($("generate").disabled || !input.value.trim()) return;
   showMessage("err");
-  showState();
-  const start = Date.now();
-  function elapsed() {
-    const part = job.total>1 ? t("Part ") + job.part + "/" + job.total + " · " : "";
-    $("progress").textContent = part + (modeNames[job.mode] || t("Processing")) + " · " + duration((Date.now() - start)/1000);
-  }
-  elapsed();
-  const timer = setInterval(elapsed, 1000);
+  const text = input.value.trim();
+  if (!generating) stopAudio();
   try {
-    const result = await waitForResult(id,payload);
-    state.clips = [result, ...state.clips.filter(item => item.id !== result.id)];
-    renderHistory();
-    selectTrack(result);
-    $("play").focus({preventScroll:true});
-    $("player").scrollIntoView({block:"nearest"});
+    const result = await enqueueSpeech({
+      playback, text, model:chosenModel, voice:voice.value, emotion:emotion.value, mode:mode.value, settings:{...settings}
+    });
+    if (track.paused && $("dialogEditor").hidden) {
+      selectTrack(result);
+      if (input.value.trim()===text && document.activeElement!==input)
+        $("player").scrollIntoView({block:"nearest"});
+    }
   } catch (error) {
-    stopLive();
     showMessage("err",error.message);
-  } finally {
-    clearInterval(timer);
-    try {sessionStorage.removeItem("neustimme.job")} catch {}
-    job = {};
-    $("cancel").hidden = true;
-    generating = false;
-    showState();
-    await refresh();
   }
-}
+};
 
 async function startStudio() {
-  let id;
-  try {id=sessionStorage.getItem("neustimme.job")} catch {}
   await Promise.all([refresh(),checkAccess()]);
-  if (!generating && /^[a-f0-9]{32}$/.test(id)) await followJob(id);
 }
 
 for (const button of document.querySelectorAll("[data-close]")) {
@@ -396,113 +355,7 @@ $("manage").onclick = () => {
 $("library").onclose = () => {
   for (const audio of $("library").querySelectorAll("audio")) audio.pause();
 };
-$("add").onclick = $("newVoice").onclick = () => {
-  $("library").close();
-  stopAudio();
-  $("uploadForm").reset();
-  resetWhisper();
-  showMessage("uploadError");
-  $("upload").showModal();
-};
-function clearSample() {
-  $("sample").pause();
-  $("sample").removeAttribute("src");
-  $("sample").load();
-  $("sample").hidden = true;
-  if (sampleUrl) URL.revokeObjectURL(sampleUrl);
-  sampleUrl = "";
-}
-let recognition=null;
-let suggestedText="";
-function resetWhisper(){
-  recognition?.abort();
-  recognition=null;
-  $("asr").disabled=true;
-  $("asrLang").disabled=false;
-  $("transcript").readOnly=false;
-  if($("transcript").value===suggestedText) $("transcript").value="";
-  suggestedText="";
-  $("saveVoice").disabled=saving;
-  $("asrHint").textContent=t("Local transcription. First use may download about 60 MB.");
-}
-$("asr").onclick=async()=>{
-  const file=$("file").files[0], field=$("transcript");
-  if(!file || recognition || saving)return;
-  if(field.value.trim() && !window.confirm(t("Replace the current transcript?")))return;
-  const controller=recognition=new AbortController();
-  field.readOnly=true;
-  $("asr").disabled=$("asrLang").disabled=$("saveVoice").disabled=true;
-  showMessage("uploadError");
-  $("asrHint").textContent=t("Transcribing locally … The first run may take longer.");
-  try {
-    const reply=await api("/api/transcribe","POST",file,controller.signal);
-    if(recognition!==controller)return;
-    suggestedText=field.value=reply.transcript;
-    $("asrHint").textContent=t("Check the transcript before saving.");
-    if(field.value.length>field.maxLength)
-      showMessage("uploadError",t("Transcript must be 1 to 1200 characters long."));
-    field.focus();
-  } catch(error) {
-    if(recognition!==controller)return;
-    showMessage("uploadError",error.message);
-    $("asrHint").textContent=t("You can also type the transcript manually.");
-  } finally {
-    if(recognition===controller){
-      recognition=null;
-      refresh();
-      field.readOnly=false;
-      $("asr").disabled=$("asrLang").disabled=$("saveVoice").disabled=false;
-    }
-  }
-};
-$("upload").onclose = ()=>{resetWhisper();clearSample()};
-$("upload").oncancel = event => { if (saving) event.preventDefault(); };
-$("file").onchange = () => {
-  resetWhisper();
-  clearSample();
-  showMessage("uploadError");
-  const file = $("file").files[0];
-  if (!file) return;
-  if (!/\.(wav|mp3)$/i.test(file.name) || file.size > 25*1024*1024 || !file.size) {
-    showMessage("uploadError",t("Select a WAV or MP3 file up to 25 MiB."));
-    $("file").value = "";
-    return;
-  }
-  $("asr").disabled=false;
-  sampleUrl = URL.createObjectURL(file);
-  $("sample").src = sampleUrl;
-  $("sample").hidden = false;
-};
-$("uploadForm").onsubmit = async event => {
-  event.preventDefault();
-  if (saving || recognition) return;
-  const body = new FormData(event.currentTarget);
-  for (const field of ["name","transcript"]) {
-    if (!body.get(field).trim()) {
-      $(field).focus();
-      return showMessage("uploadError",t("Enter a voice name and the exact transcript."));
-    }
-    body.set(field,body.get(field).trim());
-  }
-  showMessage("uploadError");
-  saving = true;
-  for (const el of $("uploadForm").elements) el.disabled = true;
-  $("saveVoice").textContent = t("Saving …");
-  try {
-    const item = await api("/api/voices","POST",body);
-    state.voices = [item,...state.voices.filter(v => v.id !== item.id)];
-    renderVoices(item.id);
-    $("upload").close();
-    input.focus();
-    await refresh();
-  } catch (error) {
-    showMessage("uploadError",error.message);
-  } finally {
-    saving = false;
-    for (const el of $("uploadForm").elements) el.disabled = false;
-    $("saveVoice").textContent = t("Save voice");
-  }
-};
+$("add").onclick = $("newVoice").onclick = () => openVoiceEditor();
 
 function confirmDelete(item, isVoice) {
   stopAudio();

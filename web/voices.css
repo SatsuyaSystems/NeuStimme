@@ -1,0 +1,34 @@
+#upload{width:min(640px,95vw);padding-block:20px}
+#upload label{margin-top:12px}
+#upload .dialog-actions{margin-top:16px}
+#upload .referenceSource{display:flex;align-items:stretch;gap:10px;flex-wrap:wrap}
+#upload #file{min-width:0;flex:1 1 190px;padding:7px}
+#upload #file::file-selector-button{margin-right:7px}
+#recordVoice{color:var(--accent);flex:1 0 auto;padding:8px 14px}
+#recordVoice.recording{background:var(--danger);color:var(--red)}
+#recordVoice.recording svg{display:none}
+#recordVoice.recording:before{content:"";height:10px;width:10px;border-radius:2px;background:currentColor}
+#recordStatus{color:var(--accent);font-variant-numeric:tabular-nums}
+#voiceTrim{background:var(--field);margin-top:12px;padding:10px 13px;border:1px solid var(--edge);border-radius:12px}
+#voiceTrim .row{flex-wrap:wrap}
+#voiceTrim output{font:12px var(--mono);color:var(--accent)}
+#trimDuration{margin-right:auto}
+#referenceWave{display:block;width:100%;height:66px;touch-action:none;cursor:ew-resize;margin:8px 0;background:var(--sheet);border-radius:6px}
+.voiceBounds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px}
+#upload .voiceBounds label{display:flex;justify-content:space-between;align-items:center;gap:3px;flex-wrap:wrap;margin:0;font-size:12px;color:var(--dim)}
+.voiceBounds input{cursor:pointer;width:100%;min-width:0;margin:0;height:22px}
+#voiceTrim[aria-disabled=true] #referenceWave{pointer-events:none;opacity:.65}
+.voiceTools{flex-wrap:wrap}
+.voiceTools .remove{margin-right:auto}
+#library .voiceTools .editVoice{color:var(--accent);background:var(--accentbg);border-color:transparent}
+#library .voiceTools .editVoice:hover:enabled{background:var(--hover)}
+body:has(#readOnly:not([hidden])) .editVoice{display:none}
+@media(max-width:540px){
+ #upload{padding:15px}
+ #upload #file{flex-basis:160px}
+ .voiceTools{gap:7px}
+ .voiceItem .outline{padding-inline:9px}
+ #upload .referenceSource{gap:6px}
+ #voiceTrim{padding-inline:9px}
+ .voiceBounds{column-gap:12px}
+}

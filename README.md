@@ -67,19 +67,31 @@ Select a mode below the script. The browser remembers it independently of the co
 
 Live increases the buffer if playback runs out of audio. Smooth real-time playback depends on your hardware and current load. Sentence pauses are included. Speed and pitch apply to the saved WAV. Trimming and volume balancing are available in Standard and Turbo. **Stop preview** lets the recording finish. **Cancel** stops generation.
 
-**Unload** releases memory without changing your preference. Switching to Standard also releases the idle model. Turbo and Live run an additional local s2.cpp process on a temporary loopback port. Closing a tab leaves it running. Stop the studio to exit fully.
+**Unload** releases memory without changing your preference. Switching to Standard also releases the idle model. Turbo and Live run an additional local s2.cpp process on a temporary loopback port. Closing a tab can leave it running. In **Performance**, choose whether the idle model should unload after 5, 15, 30 or 60 minutes. The default is **Never**.
+
+### Test your hardware
+
+Open **Performance → Run benchmark**. The studio tests Turbo and Live with the selected model, a short sample script and a random voice. It discards the test recordings. A real-time factor (RTF) of 1.5 means one second of speech takes 1.5 seconds to generate. The model load time is listed separately. Results vary with system load. Choose **Apply** to use the recommended mode, automatic device selection and a starting buffer for this model in this browser.
+
+Automatic mode can fall back to the CPU when VRAM is low. It checks whether the GPU has enough memory again before the next request. Live adjusts the playback buffer during generation.
 
 ## First recording
 
 - Open [NeuStimme on this computer](http://127.0.0.1:7860/). Use the random voice for a quick test. Type in the language you want to hear. Try **Good morning! How are you today?** or **Guten Morgen! Wie geht es dir heute?**
-- Use only your own voice or recordings you have permission to use. Add a WAV or MP3 (1–60 seconds, up to 25 MiB). Aim for 10–30 seconds of clear speech from one person. Enter the exact transcript. Long references are encoded on the CPU once and cached.
+- Use only your own voice or recordings you have permission to use. Choose a WAV or MP3 up to 25 MiB or click **Record** and allow microphone access in your browser. The microphone stops after 60 seconds. Aim for 10–30 seconds of clear speech from one person. Enter the exact transcript. Long references are encoded on the CPU once and cached.
 - Choose an emotion or insert tags such as `[whisper]`. A sentence pause of 0.60 s inserts 600 ms of silence between individually generated sentences. Rendering takes longer and natural silence can add to this interval. At zero the model decides. The separate long-section pause applies to automatic splits over 330 characters.
 - Start with automatic compute selection. It can offload work to the CPU when VRAM is scarce. CPU-only rendering may be slow. The saved WAV includes the selected speed and pitch.
 - Deleting a voice removes its local reference, transcript and profile. Previously generated clips remain in history until deleted separately.
 
+## Queue and dialogues
+
+- While a recording is running, edit the script and settings and choose **Add to queue**. Up to 50 jobs can wait. Cancel any job individually. Queued Live recordings are saved to history without autoplay. Submitted jobs survive a page reload. Stopping the local server clears the queue.
+- Open **Dialogue** to arrange up to 50 lines. Choose a voice, emotion and pause (0–5 seconds) for each line. **Generate dialogue** renders missing lines in order and combines them into a WAV. Keep the tab open during this process. The browser stores the current draft locally. Individual recordings and the final WAV remain independent entries in history.
+- After changing pauses, use **Combine as WAV** to reuse the existing recordings. **Regenerate** replaces a single line in the draft. New lines use the current studio settings. With Live selected, dialogues use Turbo.
+
 ## Whisper transcription
 
-Open **Add voice**, choose the WAV or MP3 and click **Transcribe with Whisper**. The language defaults to automatic detection. For short clips you can choose English or German explicitly. Check and edit the result before saving. Manual input remains available.
+Under **Add voice**, drag the edges of the waveform to select 1–60 seconds. Preview, **Transcribe with Whisper** and saving use this selection. Open **Voices → Edit** to correct the name or transcript or replace the reference. If the audio or transcript changes, the studio rebuilds the voice profile on the next use. The language defaults to automatic detection. For short clips you can choose English or German explicitly. Check and edit the result before saving. Manual input remains available.
 
 - **Windows x64** downloads the official [whisper.cpp 1.8.2 CPU package](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.8.2) on first use. No extra build is required.
 - **Linux** needs `whisper-cli` on PATH. On distributions offering it, run `sudo apt install whisper.cpp-tools`. Alternatively place a working whisper.cpp CLI at `runtime/whisper/whisper-cli`, with its libraries if needed.
