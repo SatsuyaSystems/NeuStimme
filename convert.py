@@ -33,17 +33,17 @@ reference = kind == 'voice'
 info = Info()
 handle = sf.sf_open(os.fsencode(src), 0x10, c.byref(info))  # SFM_READ
 if not handle:
-    sys.exit('Bitte eine lesbare WAV- oder MP3-Datei auswählen.')
+    sys.exit('Select a readable WAV or MP3 file.')
 try:
     if info.format & 0xFFF0000 not in (0x10000, 0x130000, 0x220000, 0x230000):
-        sys.exit('Bitte eine WAV- oder MP3-Datei auswählen.')
+        sys.exit('Select a WAV or MP3 file.')
     rate, channels = info.rate, info.channels
     if not 8000 <= rate <= 192000 or not 1 <= channels <= 2:
-        sys.exit('Bitte Mono oder Stereo mit 8 bis 192 kHz verwenden.')
+        sys.exit('Use mono or stereo audio at 8 to 192 kHz.')
     max_seconds = 60 if reference else 180
     limit = max_seconds * rate
-    too_long = (f'Die Referenz darf höchstens {max_seconds} Sekunden lang sein.'
-                if reference else 'Audio zu lang.')
+    too_long = ('The reference must be 60 seconds or shorter.'
+                if reference else 'Audio too long.')
     if info.frames > limit:
         sys.exit(too_long)
     sf.sf_command(handle, 0x10C0, None, 1)  # SFC_SET_CLIPPING
@@ -69,9 +69,9 @@ try:
             peak = max(peak, max(samples), -min(samples))
             out.writeframesraw(samples)
     if reference and total < rate:
-        sys.exit('Bitte mindestens eine Sekunde aufnehmen. Ideal sind 10 bis 30 Sekunden.')
+        sys.exit('Record at least one second. A 10–30 second recording is ideal.')
     if total < rate / 10 or peak < 12:
-        sys.exit('Die Aufnahme ist zu leise oder leer.')
+        sys.exit('The recording is too quiet or empty.')
     print(round(total / rate, 3))
 finally:
     sf.sf_close(handle)

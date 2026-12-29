@@ -39,6 +39,22 @@ cd NeuStimme
 
 Für NVIDIA ersetze `./install.sh --cpu` durch `./install.sh`. Das Skript installiert CUDA 13.2, CMake und Ninja im Projektordner. Du brauchst einen passenden NVIDIA-Treiber und einen kompatiblen C++-Compiler. Standardmäßig erkennt das Skript die lokale GPU. Auf einer RTX 5070 Laptop kannst du das Ziel auch mit `CUDA_ARCH=120a-real ./install.sh --rebuild` vorgeben. Zum Beenden des Benutzerdienstes nutze `./stop.sh`, im Vordergrund **Strg+C**.
 
+## Sprache und Modell auswählen
+
+Die Oberfläche startet auf **Englisch**. Wähle oben **DE** für Deutsch oder **EN** für Englisch. Der Browser merkt sich die Auswahl. Dein Text bleibt beim Wechsel erhalten. Die gesprochene Sprache richtet sich nach dem eingegebenen Text.
+
+Unter **Stimme & Klang → Modell** klickst du auf **Laden**, bestätigst die Größe und klickst nach der Prüfung auf **Auswählen**. Das Modell bleibt auf der Festplatte. Du kannst den Download pausieren und fortsetzen. Die Auswahl gilt für die nächste Aufnahme. Im Verlauf siehst du, welches Modell zum Einsatz kam.
+
+| S2-Pro-Variante | Download | Geschätzter VRAM bei vollständiger GPU-Auslagerung |
+| --- | ---: | ---: |
+| Q4_K_M · Standard | 3,57 GB | ca. 7,2 GB |
+| Q5_K_M | 4,03 GB | ca. 7,7 GB |
+| Q6_K | 4,53 GB | ca. 8,2 GB |
+| Q8_0 | 5,63 GB | ca. 9,3 GB |
+| F16 | 9,91 GB | ca. 13,6 GB |
+
+Alle Varianten nutzen dasselbe Modell mit unterschiedlicher Präzision. Geringere Quantisierung kann mehr Details erhalten. Wie hörbar das ist, hängt von Stimme und Text ab. Bei 8 GB VRAM empfehlen wir zum Einstieg Q4_K_M und die automatische Berechnung. Die Schätzungen beruhen auf dem [Speicherbeispiel von s2.cpp](https://github.com/rodrigomatta/s2.cpp#understanding-vram-usage) zuzüglich der Differenz der [Dateigrößen](https://huggingface.co/rodrigomt/s2-pro-gguf/tree/main). Plane zusätzlichen Platz für Desktop und andere Programme ein. Für jeden Download prüft die App vor der Freigabe die SHA-256-Prüfsumme.
+
 ## Erste Aufnahme
 
 - Öffne [NeuStimme auf diesem Rechner](http://127.0.0.1:7860/). Zum Ausprobieren reicht die Zufallsstimme. Gib den Text in der Sprache ein, die du hören möchtest. Probiere **Guten Morgen! Wie geht es dir heute?** oder **Good morning! How are you today?**

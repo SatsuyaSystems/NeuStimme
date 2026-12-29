@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """NeuStimme – local, single-user s2.cpp frontend."""
 import datetime
+import hashlib
+import shutil
 import json
 import logging
 import os
@@ -30,7 +32,19 @@ ENGINE = ROOT / ('build/s2.exe' if WINDOWS else 'build/s2')
 PROFILE = ROOT / ('build/prepare-profile.exe' if WINDOWS else 'build/prepare-profile')
 BACKEND = ROOT/'build/backend.txt'
 CPU_ONLY = BACKEND.is_file() and BACKEND.read_text(encoding='ascii').strip()=='cpu'
-MODEL = ROOT / 'models/s2-pro-q4_k_m.gguf'
+DEFAULT_MODEL = 'Q4_K_M'
+# File bytes, approximate full GPU runtime in GB, SHA-256 from the pinned GGUF release.
+MODELS = {
+    'Q4_K_M': (3566165088, 7.2, '83963e1b7cec980b41eb2163d617e2b6241bfd1564dd880e5b43fc4834807bd9'),
+    'Q5_K_M': (4031183968, 7.7, 'e445b0c8f32ed0ff584b906098f0fe53a67c0691249bfcccde569544f7d72cb9'),
+    'Q6_K': (4525266528, 8.2, '84ac904172a2cadb84e8f7f14ea3f1acef0584987635e85f7207fd254eafa235'),
+    'Q8_0': (5630037088, 9.3, 'e2043182234786e7b975547d3bbcb23ff02e4ff684b82f7fa851287e4cb4f267'),
+    'F16': (9906568704, 13.6, 'd404c8bc0cdcb533fddc02a7d53c1a9697d876b927915604080f3c3afcf8996c'),
+}
+MODEL_DIR = ROOT/'models'
+MODEL_URL = 'https://huggingface.co/rodrigomt/s2-pro-gguf/resolve/a7320690b5585b03b20ed6484b55926f3015f48d/'
+DOWNLOAD = {}
+STOP_DOWNLOAD = threading.Event()
 TOKENIZER = ROOT / 's2.cpp/tokenizer.json'
 EMOTIONS = ('', 'angry', 'sad', 'whisper', 'laughing', 'excited', 'sigh', 'screaming')
 LOCK = threading.Lock()
@@ -39,8 +53,8 @@ CURRENT = {}
 FINISHED = {}  # Only job IDs, clip IDs and safe errors. No text or audio here.
 CANCEL = threading.Event()
 ID = r'[0-9a-f]{32}'
-NOT_FOUND = 'Eintrag nicht gefunden.'
-BUSY = 'Eine Ausgabe läuft bereits. Bitte warte, bis sie fertig ist.'
+NOT_FOUND = 'Entry not found.'
+BUSY = 'Generation is already in progress. Please wait until it finishes.'
 MAX_AUDIO = 25 * 1024**2
 os.umask(0o077)
 
@@ -52,7 +66,7 @@ class Problem(Exception):
 def required(fields, key, limit, label):
     value = fields.get(key)
     if not isinstance(value, str) or not value.strip() or len(value.strip()) > limit or '\0' in value:
-        raise Problem(f'{label} muss 1 bis {limit} Zeichen lang sein.')
+        raise Problem(f'{label} must be 1 to {limit} characters long.')
     value.encode('utf-8')
     return value.strip()
 
@@ -138,19 +152,84 @@ BOUNDS = dict(speed=(0.7,1.4),pitch=(-6,6),temperature=(0.2,1.2),top_p=(0.4,1),
 
 def read_options(opts):
     if not isinstance(opts,dict) or not opts.keys() <= DEFAULTS.keys():
-        raise Problem('Unbekannte Klangeinstellung.')
+        raise Problem('Unknown audio setting.')
     result = DEFAULTS | opts
     for key,value in result.items():
         valid = type(value) is bool if key in ('trim','dynamic') else (
             type(value) in (float,int) and BOUNDS[key][0]<=value<=BOUNDS[key][1] and
             (key not in ('top_k','pause_ms','sentence_ms') or type(value) is int))
-        if not valid: raise Problem('Bitte prüfe die Klangeinstellungen.')
+        if not valid: raise Problem('Check the audio settings.')
     return result
 
 
+def model_path(name):
+    return MODEL_DIR/('s2-pro-'+name.lower()+'.gguf')
+
+def installed(name):
+    path=model_path(name)
+    return path.is_file() and path.stat().st_size==MODELS[name][0]
+
 def ready():
-    return (os.access(ENGINE, os.X_OK) and MODEL.is_file() and MODEL.stat().st_size==3566165088
+    return (os.access(ENGINE,os.X_OK) and os.access(PROFILE,os.X_OK)
             and TOKENIZER.is_file() and TOKENIZER.stat().st_size==12217872)
+
+def model_state():
+    with WRITE:
+        catalog=[dict(name=k,size=v[0],vram=v[1],installed=installed(k)) for k,v in MODELS.items()]
+        status=DOWNLOAD.copy()
+        if status.get('state')=='downloading':
+            part=model_path(status['name']).with_suffix('.gguf.part')
+            status['bytes']=part.stat().st_size if part.is_file() else 0
+        return dict(models=catalog,download=status)
+
+def start_download(name):
+    if not isinstance(name,str) or name not in MODELS: raise Problem('Unknown model.')
+    with WRITE:
+        if DOWNLOAD.get('state') in ('downloading','verifying'): raise Problem('A download is already running.',409)
+        if installed(name): return model_state()
+        path=model_path(name)
+        if path.exists(): raise Problem('Unexpected model size. Check the models folder.',409)
+        MODEL_DIR.mkdir(exist_ok=True)
+        part=path.with_suffix('.gguf.part')
+        if part.is_symlink(): raise Problem('Invalid partial file.')
+        size=MODELS[name][0]
+        if shutil.disk_usage(MODEL_DIR).free < max(0,size-(part.stat().st_size if part.exists() else 0))+256*1024**2:
+            raise Problem('Not enough disk space.',507)
+        STOP_DOWNLOAD.clear()
+        DOWNLOAD.clear()
+        DOWNLOAD.update(name=name,state='downloading')
+        threading.Thread(target=download_model,args=(name,path,part),daemon=True).start()
+        return model_state()
+
+def download_model(name,path,part):
+    size,_,expected=MODELS[name]
+    try:
+        if not part.exists() or part.stat().st_size<size:
+            args=['curl.exe' if WINDOWS else 'curl','-q','--fail','--location','--silent',
+                  '--retry','3','--connect-timeout','20','--speed-time','90','--speed-limit','1024',
+                  '--proto','=https','--proto-redir','=https','--continue-at','-',
+                  '--output',part,MODEL_URL+path.name+'?download=true']
+            with sp.Popen(args,stdin=sp.DEVNULL,stdout=sp.DEVNULL,stderr=sp.DEVNULL) as proc:
+                while proc.poll() is None:
+                    if STOP_DOWNLOAD.wait(.25):
+                        proc.kill()
+                        proc.wait()
+                        with WRITE: DOWNLOAD.update(state='paused')
+                        return
+                if proc.returncode: raise OSError('download failed')
+        with WRITE: DOWNLOAD.update(state='verifying')
+        with part.open('rb') as f:
+            valid=part.stat().st_size==size and hashlib.file_digest(f,'sha256').hexdigest()==expected
+        if not valid:
+            part.unlink()
+            with WRITE: DOWNLOAD.update(state='invalid')
+            return
+        with WRITE:
+            part.replace(path)
+            DOWNLOAD.update(state='done')
+    except OSError:
+        logging.warning('Model download failed (%s)',name)
+        with WRITE: DOWNLOAD.update(state='failed')
 
 def now():
     return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='milliseconds')
@@ -193,7 +272,7 @@ def convert(src, dst, kind):
         reason = result.stderr.strip()
         if kind == 'voice' and reason and len(reason)<128 and '\n' not in reason:
             raise Problem(reason)
-        raise Problem('Audiodatei unlesbar oder leer. Bitte erneut versuchen.', 422)
+        raise Problem('Cannot read the audio file or it is empty. Please try again.', 422)
     return float(result.stdout.strip())
 
 def parse_form(mime, body):
@@ -201,36 +280,36 @@ def parse_form(mime, body):
     header = Message()
     header['Content-Type'] = mime
     boundary = header.get_boundary()
-    if not boundary or len(boundary)>70: raise Problem('Ungültiger Upload.')
+    if not boundary or len(boundary)>70: raise Problem('Invalid upload.')
     sep = b'--'+boundary.encode('ascii')
     parts = (b'\r\n'+body).split(b'\r\n'+sep, 5)
-    if len(parts)!=5 or parts[0] or parts[-1].strip()!=b'--': raise Problem('Unvollständiger Upload.')
+    if len(parts)!=5 or parts[0] or parts[-1].strip()!=b'--': raise Problem('Incomplete upload.')
     fields = {}
     for part in parts[1:-1]:
         head, split, data = part.partition(b'\r\n\r\n')
-        if not split or len(head)>8192: raise Problem('Ungültiger Upload.')
+        if not split or len(head)>8192: raise Problem('Invalid upload.')
         line = next((h for h in head.split(b'\r\n') if h.lower().startswith(b'content-disposition:')), b'')
         msg = Message()
         msg['Content-Disposition'] = line.partition(b':')[2].strip().decode('latin1')
         name = msg.get_param('name',header='Content-Disposition')
-        if name not in ('file','transcript','name') or name in fields: raise Problem('Ungültiges Feld.')
+        if name not in ('file','transcript','name') or name in fields: raise Problem('Invalid field.')
         fields[name] = data if name=='file' else data.decode('utf-8')
     return fields
 
 def upload(fields):
-    name = required(fields,'name',60,'Der Name')
+    name = required(fields,'name',60,'Name')
     if name.casefold() in ('zufallsstimme','random voice'):
-        raise Problem('Bitte wähle einen anderen Namen für die Referenz.')
-    transcript = required(fields,'transcript',1200,'Die Abschrift')
+        raise Problem('Choose a different name for the reference.')
+    transcript = required(fields,'transcript',1200,'Transcript')
     raw = fields['file']
-    if not raw or len(raw)>MAX_AUDIO: raise Problem('Bitte eine Datei bis 25 MiB auswählen.')
+    if not raw or len(raw)>MAX_AUDIO: raise Problem('Choose a file up to 25 MiB.')
     with tempfile.TemporaryDirectory(dir=DATA) as d:
         src, dst = Path(d)/'upload', Path(d)/'reference.wav'
         src.write_bytes(raw)
         seconds = convert(src, dst, 'voice')
         with WRITE:
             if any(row['name'].casefold()==name.casefold() for row in entries(VOICES)):
-                raise Problem('Eine Stimme mit diesem Namen existiert bereits.',409)
+                raise Problem('A voice with this name already exists.',409)
             return save(VOICES, dst, name=name, transcript=transcript, seconds=seconds)
 
 def chunks(text):
@@ -252,7 +331,7 @@ def chunks(text):
     if text: yield text
 
 def sentences(text):
-    """Split German sentences, leaving abbreviations, decimals and inline tags intact."""
+    """Split English and German sentences, leaving abbreviations, decimals and inline tags intact."""
     start=0
     endings=r"""\[[^\]\n]+\]|[.!?…]+[”’“»«"')\]]*(?=\s+\S)"""
     for match in re.finditer(endings,text):
@@ -277,9 +356,9 @@ def segments(text, opts):
             yield part,opts['pause_ms'] if index else opts['sentence_ms']
 
 
-def plans(mode, free):
+def plans(mode, free, model=DEFAULT_MODEL):
     if CPU_ONLY:
-        if mode not in ('auto','cpu'): raise Problem('Diese Installation unterstützt nur die CPU.')
+        if mode not in ('auto','cpu'): raise Problem('This installation only supports the CPU.')
         return [('cpu',0,'--codec-cpu')]
     full = ('cuda',36,'--codec-follow-backend')
     split_codec = ('hybrid',36,'--codec-cpu')
@@ -288,12 +367,12 @@ def plans(mode, free):
     if mode=='cpu': return [cpu]
     if mode=='cuda': return [full]
     if mode=='hybrid': return [mixed]
-    free = free or 0
+    free = (free or 0) - (MODELS[model][0]-MODELS[DEFAULT_MODEL][0])//(1024**2)
     return [plan for minimum,plan in ((5350,full), (3700,split_codec), (2900,mixed), (0,cpu))
             if free>=minimum]
 
 def check_cancelled():
-    if CANCEL.is_set(): raise Problem('Ausgabe abgebrochen.',409)
+    if CANCEL.is_set(): raise Problem('Generation cancelled.',409)
 
 def run_process(args, label, payload=None):
     env = dict(os.environ, OMP_NUM_THREADS='8')
@@ -316,24 +395,24 @@ def run_process(args, label, payload=None):
     logging.info('s2 %s: Status %s, %.1f s', label, proc.returncode, time.monotonic()-start)
     return proc.returncode, messages
 
-def prepare(reference, temp):
+def prepare(reference, temp, model):
     folder,key,source,transcript = reference
     with WRITE:
         check_cancelled()
         CURRENT.update(mode='profile')
     draft = temp/(key+'.part')
-    result,_ = run_process([PROFILE, MODEL, source, draft],
+    result,_ = run_process([PROFILE, model_path(model), source, draft],
                            'profile', transcript.encode('utf-8'))
     if result or not draft.is_file() or draft.stat().st_size<44:
-        raise Problem('Das Stimmprofil konnte nicht erstellt werden. Bitte prüfe die Aufnahme und den freien Arbeitsspeicher.',502)
+        raise Problem('Cannot create the voice profile. Check the recording and available RAM.',502)
     draft.replace(folder/(key+'.s2voice'))
 
-def render(text, reference, path, plan, opts):
+def render(text, reference, path, plan, opts, model):
     label, layers, codec = plan
     with WRITE:
         check_cancelled()
         CURRENT.update(mode=label)
-    args = [ENGINE, '--model', MODEL, '--tokenizer', TOKENIZER, '--output', path,
+    args = [ENGINE, '--model', model_path(model), '--tokenizer', TOKENIZER, '--output', path,
             '--text', text, '--threads', '8', '--max-tokens', str(min(1024, max(192, len(text)*3+100))),
             '--stream-decode-stride','80', '--codec-context-frames','64',
             '--temperature',str(opts['temperature']),'--top-p',str(opts['top_p']),'--top-k',str(opts['top_k']),
@@ -348,7 +427,7 @@ def render(text, reference, path, plan, opts):
         if not profile.is_file():
             with wave.open(str(source),'rb') as wav:
                 if wav.getnframes() > 18*wav.getframerate():
-                    prepare(reference,path.parent)
+                    prepare(reference,path.parent,model)
                     with WRITE: CURRENT.update(mode=label)
         args += ['--voice',key]
         if profile.is_file():
@@ -363,8 +442,8 @@ def render(text, reference, path, plan, opts):
         built = path.parent/(key+'.s2voice')
         if failure or not built.is_file() or not built.stat().st_size:
             # Never return the random voice that s2.cpp produces on encoding failure.
-            prepare(reference,path.parent)
-            return render(text,reference,path,plan,opts)
+            prepare(reference,path.parent,model)
+            return render(text,reference,path,plan,opts,model)
         if built!=profile: built.replace(profile)
     if failure:
         if b'out of memory' in messages.lower():
@@ -378,30 +457,33 @@ def job_state(key):
             return dict(CURRENT,status='running')
         completed=FINISHED.get(key)
         if completed is None:
-            raise Problem('Auftrag nicht gefunden. Bitte prüfe den Verlauf.',404)
+            raise Problem('Job not found. Check your history.',404)
         if 'error' in completed: return completed
         record=CLIPS/(completed['clip']+'.json')
-        if not record.is_file(): raise Problem('Die Ausgabe wurde bereits gelöscht.',410)
+        if not record.is_file(): raise Problem('The recording has already been deleted.',410)
         return dict(id=key,status='done',result=json.loads(record.read_text(encoding='utf-8')))
 
 def generate(fields, job_id=None):
-    if not isinstance(fields,dict): raise Problem('Ungültige Eingabe.')
+    if not isinstance(fields,dict): raise Problem('Invalid input.')
     opts = read_options(fields.get('settings',{}))
-    text = required(fields,'text',1200,'Der Text')
+    text = required(fields,'text',1200,'Script')
     emotion, key, mode = (fields.get(k, '') for k in ('emotion','voice','mode'))
     if emotion not in EMOTIONS or mode not in ('auto','cuda','hybrid','cpu'):
-        raise Problem('Bitte Emotion und Rechenmodus prüfen.')
+        raise Problem('Check the selected emotion and compute device.')
     if not isinstance(key,str) or (key and not re.fullmatch(ID,key)): raise Problem(NOT_FOUND,404)
+    model=fields.get('model',DEFAULT_MODEL)
+    if not isinstance(model,str) or model not in MODELS: raise Problem('Unknown model.')
     parts = list(segments(text,opts))
     task_id = job_id or uuid.uuid4().hex
     with WRITE:
         # A retry after a lost HTTP response must not start a second render.
         if job_id and (job_id in FINISHED or CURRENT.get('id')==job_id):
             return job_state(job_id)
+        if not installed(model): raise Problem('Download the selected model first.',409)
         if not LOCK.acquire(blocking=False): raise Problem(BUSY,409)
         CANCEL.clear()
         CURRENT.update(id=task_id, part=1, total=len(parts), mode=mode)
-        args=(task_id,parts,opts,mode,key,emotion,text)
+        args=(task_id,parts,opts,mode,key,emotion,text,model)
         if job_id:
             try:
                 threading.Thread(target=background,args=args,daemon=True).start()
@@ -418,20 +500,20 @@ def background(*args):
     except Problem as e:
         logging.warning('Auftrag beendet (Status %d)',e.status)
 
-def run_job(task_id,parts,opts,mode,key,emotion,text):
-    outcome=dict(id=task_id,status='failed',error='Lokaler Fehler. Bitte Speicherplatz und Dienst prüfen.')
+def run_job(task_id,parts,opts,mode,key,emotion,text,model):
+    outcome=dict(id=task_id,status='failed',error='Local error. Check disk space and the service.')
     try:
         logging.info('Ausgabe gestartet (%d Teile, %s)',len(parts),mode)
         check_cancelled()
-        reference, voice_name = None, 'Zufallsstimme'
+        reference, voice_name = None, 'Random voice'
         if key:
             with WRITE:
-                if not (VOICES/(key+'.json')).is_file(): raise Problem('Stimme nicht gefunden.',404)
+                if not (VOICES/(key+'.json')).is_file(): raise Problem('Voice not found.',404)
                 voice = json.loads((VOICES/(key+'.json')).read_text(encoding='utf-8'))
                 reference = (VOICES, key, VOICES/(key+'.wav'), voice['transcript'])
                 voice_name = voice['name']
-        if not ready(): raise Problem('Modell oder Programm fehlt. Bitte install.sh ausführen.',503)
-        options = plans(mode,gpu()[1])
+        if not ready(): raise Problem('Model or program missing. Run the installer again.',503)
+        options = plans(mode,gpu()[1],model)
         with tempfile.TemporaryDirectory(dir=DATA) as d:
             folder = Path(d)
             output = folder/'result.wav'
@@ -442,12 +524,12 @@ def run_job(task_id,parts,opts,mode,key,emotion,text):
                         CURRENT.update(part=i+1)
                     tagged = f'[{emotion}] {part}' if emotion and not part.startswith(f'[{emotion}]') else part
                     raw, pcm = folder/f'{i}-float.wav', folder/f'{i}.wav'
-                    while options and not render(tagged, reference, raw, options[0], opts):
+                    while options and not render(tagged, reference, raw, options[0], opts, model):
                         options.pop(0)
                     if not options:
                         if mode=='cuda':
-                            raise Problem('CUDA konnte die Ausgabe nicht berechnen. Wähle „Automatisch“, um bei knappem Grafikspeicher auch die CPU zu nutzen.',502)
-                        raise Problem('s2.cpp konnte die Ausgabe nicht berechnen. Bitte kürzeren Text, eine andere Aufnahme oder CPU wählen.',502)
+                            raise Problem('CUDA could not generate speech. Choose Automatic to allow CPU fallback when VRAM is low.',502)
+                        raise Problem('s2.cpp could not generate speech. Try shorter text, a different recording or the CPU.',502)
                     duration = convert(raw,pcm,'clip')
                     if reference is None and 0.35 <= duration <= 60:
                         reference = (folder,'first',pcm,part)
@@ -456,18 +538,18 @@ def run_job(task_id,parts,opts,mode,key,emotion,text):
                         adjusted=folder/f'{i}-adjusted.wav'
                         rc,_=run_process([sys.executable,'-I',ROOT/'audio_fx.py',pcm,adjusted,
                                           str(opts['speed']),str(opts['pitch'])],'audio')
-                        if rc: raise Problem('Die Audiobearbeitung konnte Tempo oder Tonhöhe nicht ändern.',502)
+                        if rc: raise Problem('Could not change speed or pitch.',502)
                         pcm=adjusted
                     check_cancelled()
                     with wave.open(str(pcm),'rb') as audio:
-                        if audio.getframerate()!=44100: raise Problem('Unerwartete Samplerate.',502)
+                        if audio.getframerate()!=44100: raise Problem('Unexpected sample rate.',502)
                         if i: out.writeframesraw(bytes(2*round(44100*gap/1000)))
                         out.writeframesraw(audio.readframes(audio.getnframes()))
                 seconds = round(out.getnframes()/44100, 3)
             with WRITE:
                 check_cancelled()
                 result = save(CLIPS,output,text=text,voice=voice_name,voice_id=key,emotion=emotion,mode=options[0][0],seconds=seconds,
-                              settings=opts,requested_mode=mode)
+                              settings=opts,requested_mode=mode,model=model)
                 outcome=dict(id=task_id,status='done',clip=result['id'])
                 CURRENT.clear()
                 FINISHED[task_id]=outcome
@@ -476,7 +558,7 @@ def run_job(task_id,parts,opts,mode,key,emotion,text):
         outcome['error']=str(e)
         raise
     except sp.TimeoutExpired:
-        outcome['error']='Zeitlimit erreicht. Bitte den Text kürzen.'
+        outcome['error']='Time limit reached. Try a shorter script.'
         raise Problem(outcome['error'],504)
     except Exception:
         logging.exception('Fehler bei der Spracherzeugung')
@@ -492,6 +574,7 @@ STATIC = {
     '/': ('index.html','text/html; charset=utf-8'),
     '/style.css': ('style.css','text/css; charset=utf-8'),
     '/studio.js': ('studio.js','text/javascript; charset=utf-8'),
+    '/i18n.js': ('i18n.js','text/javascript; charset=utf-8'),
     '/app.js': ('app.js','text/javascript; charset=utf-8'),
 }
 
@@ -504,7 +587,7 @@ class Handler(BaseHTTPRequestHandler):
     def send_error(self, code, message=None, explain=None):
         # BaseHTTPRequestHandler normally emits HTML for protocol errors.
         self.close_connection=True
-        self.json({'error':f'HTTP {code} – die Anfrage konnte nicht verarbeitet werden.'},code)
+        self.json({'error':f'HTTP {code} – request could not be processed.'},code)
 
     def send(self, code, data, mime, headers=None):
         if code>=400:
@@ -526,10 +609,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def body(self, maximum):
         size = int(self.headers.get('Content-Length','0'))
-        if size<=0 or 'Transfer-Encoding' in self.headers: raise Problem('Leere oder ungültige Anfrage.')
-        if size>maximum: raise Problem('Datei oder Text ist zu groß.',413)
+        if size<=0 or 'Transfer-Encoding' in self.headers: raise Problem('Empty or invalid request.')
+        if size>maximum: raise Problem('File or text too large.',413)
         body = self.rfile.read(size)
-        if len(body)!=size: raise Problem('Unvollständige Anfrage.')
+        if len(body)!=size: raise Problem('Incomplete request.')
         return body
 
     def audio(self, kind, key, download):
@@ -576,9 +659,9 @@ class Handler(BaseHTTPRequestHandler):
         host = self.headers.get('Host')
         origin = self.headers.get('Origin')
         if host not in (f'127.0.0.1:{PORT}',f'localhost:{PORT}') or (origin and origin!='http://'+host):
-            raise Problem('Nur lokale Zugriffe sind erlaubt.',403)
+            raise Problem('Local access only.',403)
         if self.command not in ('GET','HEAD') and self.headers.get('X-Neustimme')!='1':
-            raise Problem('Bitte die lokale Oberfläche verwenden.',403)
+            raise Problem('Please use the local studio interface.',403)
         url = urlsplit(self.path)
         p = url.path
         if self.command in ('GET','HEAD'):
@@ -586,6 +669,7 @@ class Handler(BaseHTTPRequestHandler):
                 filename,mime=STATIC[p]
                 return self.send(200,(ROOT/'web'/filename).read_bytes(),mime)
             if p=='/favicon.ico': return self.send(204,b'','image/x-icon')
+            if p=='/api/models': return self.json(model_state())
             if p=='/api/monitor': return self.stream()
             match=re.fullmatch(r'/api/jobs/('+ID+r')',p)
             if match: return self.json(job_state(match.group(1)))
@@ -594,7 +678,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(job)
             if p=='/api/state':
                 device, free = gpu()
-                return self.json(dict(device=device,free_mb=free,cpu_only=CPU_ONLY,busy=LOCK.locked(),ready=ready(),
+                return self.json(dict(device=device,free_mb=free,cpu_only=CPU_ONLY,busy=LOCK.locked(),ready=ready() and any(installed(k) for k in MODELS),**model_state(),
                                       voices=entries(VOICES),clips=entries(CLIPS)))
             match = re.fullmatch(r'/audio/(voices|clips)/('+ID+r')\.wav',p)
             if match: return self.audio(*match.groups(),url.query=='download=1')
@@ -607,25 +691,35 @@ class Handler(BaseHTTPRequestHandler):
                 request = json.loads(self.body(256))
                 with WRITE:
                     if not CURRENT or not isinstance(request,dict) or request.get('id')!=CURRENT['id']:
-                        raise Problem('Die Ausgabe ist bereits beendet.',409)
+                        raise Problem('Generation has already finished.',409)
                     CANCEL.set()
                 return self.json({'ok':True})
             if p=='/api/voices':
-                if mime!='multipart/form-data': raise Problem('Bitte eine Datei auswählen.')
+                if mime!='multipart/form-data': raise Problem('Select a file.')
                 fields = parse_form(self.headers['Content-Type'], self.body(MAX_AUDIO+32768))
                 return self.json(upload(fields),201)
+            if p=='/api/models' and mime=='application/json':
+                fields=json.loads(self.body(256))
+                if not isinstance(fields,dict): raise Problem('Invalid input.')
+                if fields.get('action')=='pause':
+                    with WRITE:
+                        if DOWNLOAD.get('state')=='downloading': STOP_DOWNLOAD.set()
+                    return self.json(model_state())
+                if fields.get('action')=='download':
+                    return self.json(start_download(fields.get('name')),202)
+                raise Problem('Invalid input.')
             if p=='/api/jobs':
-                if mime!='application/json': raise Problem('JSON erwartet.')
+                if mime!='application/json': raise Problem('Expected JSON.')
                 fields=json.loads(self.body(32768))
                 if fields=={'check':'access'}:
                     return self.json({'access':'ok'})
                 job_id=fields.get('id') if isinstance(fields,dict) else None
                 if not isinstance(job_id,str) or not re.fullmatch(ID,job_id):
-                    raise Problem('Ungültige Auftragsnummer.')
+                    raise Problem('Invalid job ID.')
                 result=generate(fields,job_id)
                 return self.json(result,202 if result['status']=='running' else 200)
             if p=='/api/generate':
-                if mime!='application/json': raise Problem('JSON erwartet.')
+                if mime!='application/json': raise Problem('Expected JSON.')
                 return self.json(generate(json.loads(self.body(32768))),201)
         raise Problem(NOT_FOUND,404)
 
@@ -635,11 +729,11 @@ class Handler(BaseHTTPRequestHandler):
             self.route()
         except Problem as e: self.json({'error':str(e)},e.status)
         except (BrokenPipeError,ConnectionResetError): pass
-        except (ValueError,RecursionError): self.json({'error':'Ungültige Eingabe.'},400)
-        except sp.TimeoutExpired: self.json({'error':'Zeitlimit erreicht. Bitte den Text kürzen.'},504)
+        except (ValueError,RecursionError): self.json({'error':'Invalid input.'},400)
+        except sp.TimeoutExpired: self.json({'error':'Time limit reached. Try a shorter script.'},504)
         except Exception:
             logging.exception('Fehler bei der Verarbeitung')
-            self.json({'error':'Lokaler Fehler. Bitte Speicherplatz und Dienst prüfen.'},500)
+            self.json({'error':'Local error. Check disk space and the service.'},500)
 
     do_GET = do_HEAD = do_POST = do_DELETE = handle_request
 
@@ -651,6 +745,6 @@ if __name__=='__main__':
         if '--open' in sys.argv:
             import webbrowser
             threading.Timer(0.35,webbrowser.open,args=[f'http://127.0.0.1:{PORT}/']).start()
-        print(f'NeuStimme läuft auf http://127.0.0.1:{PORT}',flush=True)
+        print(f'NeuStimme running at http://127.0.0.1:{PORT}',flush=True)
         try: server.serve_forever()
         except KeyboardInterrupt: pass

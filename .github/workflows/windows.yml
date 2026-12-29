@@ -20,10 +20,11 @@ jobs:
       - name: Build native executables and verify model
         shell: cmd
         run: call install.cmd --backend cpu
-      - name: Check both browser scripts
+      - name: Check browser scripts
         run: |
+          node --check web/i18n.js
           node --check web/app.js
           node --check web/studio.js
       - name: Test local API, audio, CPU synthesis and profile encoding
         shell: cmd
-        run: .venv\Scripts\python.exe -X utf8 tests\smoke.py --synthesize
+        run: .venv\Scripts\python.exe -X utf8 tests\smoke.py --synthesize --test-download

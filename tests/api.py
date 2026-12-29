@@ -69,6 +69,11 @@ state = call("GET", "/api/state")
 assert isinstance(state["ready"], bool) and isinstance(state["busy"], bool)
 assert isinstance(state["device"], str) and isinstance(state["free_mb"], (int, float, type(None)))
 assert isinstance(state["voices"], list) and isinstance(state["clips"], list)
+assert [m["name"] for m in state["models"]]==["Q4_K_M","Q5_K_M","Q6_K","Q8_0","F16"]
+for name in ("../file", "custom", None):
+    payload = json.dumps({"action":"download", "name":name}).encode()
+    call("POST","/api/models",payload,"application/json",reject=True)
+assert call("GET","/api/models")["download"]==state["download"]
 audio = tone(2)
 label = "Prüfton " + uuid.uuid4().hex[:12]
 words = "Zwei Sekunden für den Audiotest."

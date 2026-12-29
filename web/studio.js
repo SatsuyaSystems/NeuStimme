@@ -13,7 +13,7 @@ const light = () => document.documentElement.classList.contains("light");
 function theme(on) {
   document.documentElement.classList.toggle("light",on);
   symbol($("theme"),on?"moon":"sun");
-  $("theme").title=on?"Dunkles Design":"Helles Design";
+  $("theme").title=on?t("Dark theme"):t("Light theme");
   $("theme").setAttribute("aria-label",$("theme").title);
 }
 theme(recalled("theme")==="light");
@@ -31,14 +31,14 @@ const signed = n => (n>0?"+":"")+memory.format(n);
 function showSlider(f) {
   const value=+f.value;
   const format = {
-    speed:()=>value.toFixed(2).replace(".",",")+"×",
-    pitch:()=>signed(value)+(Math.abs(value)===1?" Halbton":" Halbtöne"),
-    sentence_ms:()=>value?(value/1000).toFixed(2).replace(".",",")+" s":"Natürlich",
+    speed:()=>value.toFixed(2).replace(".",lang==="de"?",":".")+"×",
+    pitch:()=>signed(value)+(Math.abs(value)===1?t(" semitone"):t(" semitones")),
+    sentence_ms:()=>value?(value/1000).toFixed(2).replace(".",lang==="de"?",":".")+" s":t("Natural"),
     pause_ms:()=>value+" ms",
     top_k:()=>String(value)
   };
-  $(f.id+"Value").textContent=format[f.id]?format[f.id]():value.toFixed(2).replace(".",",");
-  if(f.id==="sentence_ms")$("pauseHint").textContent=value?"Zusätzliche Stille zwischen Sätzen. Die Berechnung dauert länger.":"Das Modell wählt die Pausen selbst.";
+  $(f.id+"Value").textContent=format[f.id]?format[f.id]():value.toFixed(2).replace(".",lang==="de"?",":".");
+  if(f.id==="sentence_ms")$("pauseHint").textContent=value?t("Adds silence between sentences. Generation takes longer."):t("The model chooses how long to pause.");
   f.setAttribute("aria-valuetext",$(f.id+"Value").textContent);
   f.style.setProperty("--fill",100*(value-f.min)/(f.max-f.min)+"%");
 }
@@ -85,14 +85,14 @@ $("settings").onclose=()=>applySettings(settings);
 $("deleteVoice").onclick=()=>{if(getVoice())confirmDelete(getVoice(),true)};
 $("clear").onclick=()=>{input.value="";modified();input.focus()};
 const tagLabels={
-  pause:"Pause", "short pause":"Kurze Pause",whisper:"Flüstern",laughing:"Lachen",sigh:"Seufzen",
-  angry:"Wütend",sad:"Traurig",excited:"Begeistert",screaming:"Schreien",
-  emphasis:"Betonen",inhale:"Einatmen",exhale:"Ausatmen",chuckle:"Kichern",surprised:"Überrascht"
+  pause:"Pause", "short pause":t("Short pause"),whisper:t("Whisper"),laughing:t("Laugh"),sigh:t("Sigh"),
+  angry:t("Angry"),sad:t("Sad"),excited:t("Excited"),screaming:t("Scream"),
+  emphasis:t("Emphasis"),inhale:t("Inhale"),exhale:t("Exhale"),chuckle:t("Chuckle"),surprised:t("Surprised")
 };
 for(const [id,title] of Object.entries(tagLabels)){
   const b=document.createElement("button");
   b.type="button";b.dataset.tag=id;b.textContent=title;
-  const t=document.createElement("span");t.textContent="["+id+"]";b.append(t);
+  const code=document.createElement("span");code.textContent="["+id+"]";b.append(code);
   $("tagList").append(b);
 }
 $("moreTags").onclick=()=>$("tags").showModal();
@@ -101,7 +101,7 @@ for (const button of document.querySelectorAll("[data-tag]")) button.onclick=()=
   const a=input.selectionStart,b=input.selectionEnd;
   const tag=(a&&!/\s/.test(input.value[a-1])?" ":"")+"["+button.dataset.tag+"] ";
   if($("tags").open)$("tags").close();
-  if(input.value.length+tag.length>input.maxLength) return showMessage("err","Für diesen Tag reicht der Platz im Text nicht aus.");
+  if(input.value.length+tag.length>input.maxLength) return showMessage("err",t("There is not enough space for this tag."));
   input.setRangeText(tag,a,a,"end");
   input.setSelectionRange(a+tag.length,b+tag.length);
   input.focus();modified();
@@ -124,7 +124,7 @@ function syncButtons(){
 function setPlaying(control,playing){
   control.classList.toggle("playing",playing);
   symbol(control,playing?"pause":"play");
-  control.title=playing?"Pausieren":"Abspielen";
+  control.title=playing?t("Pause playback"):t("Play");
   control.setAttribute("aria-label",control.title);
 }
 function filterClips(){
@@ -135,7 +135,7 @@ function filterClips(){
     if(!row.hidden) found++;
   }
   $("empty").hidden=!!found;
-  $("empty").textContent=q?"Keine passenden Ausgaben.":"Noch keine Ausgaben.";
+  $("empty").textContent=q?t("No matching recordings."):t("No recordings yet.");
 }
 $("search").oninput=filterClips;
 function selectTrack(clip) {
@@ -150,7 +150,7 @@ function selectTrack(clip) {
   }
   track.src=clip.url;
   $("saveCurrent").href=clip.url+"?download=1";
-  $("trackInfo").textContent=[clip.voice,moods[clip.emotion]||"Neutral",modeNames[clip.mode]].join(" · ");
+  $("trackInfo").textContent=[voiceName(clip),moods[clip.emotion]||"Neutral",modeNames[clip.mode]].join(" · ");
   $("trackInfo").title=clip.text;
   $("seek").value=0;
   pendingWave=new AbortController();
@@ -206,7 +206,7 @@ async function playItem(item){
   if(current?.id!==item.id)selectTrack(item);
   if(!track.paused)return track.pause();
   stopAudio(track);
-  try{await track.play()}catch{showMessage("err","Die WAV-Datei konnte nicht abgespielt werden.")}
+  try{await track.play()}catch{showMessage("err",t("Cannot play the WAV file."))}
 }
 $("play").onclick=()=>playItem(current);
 
@@ -245,24 +245,24 @@ function drawCharts(){
 function metric(id,val,info){
   const node=$(id);
   node.querySelector("b").textContent=val==null?"–":Math.round(val)+" %";
-  node.querySelector(".sub").textContent=info||"Nicht verfügbar";
+  node.querySelector(".sub").textContent=info||t("Unavailable");
   const history=series[id];
   if(val==null){history.length=0;return}
   history.push(val);
   if(history.length>60)history.shift();
   const avg=history.reduce((s,n)=>s+n,0)/history.length;
-  node.title=history.length+" Messungen · Ø "+memory.format(avg)+" % · Spitze "+Math.round(Math.max(...history))+" %";
+  node.title=history.length+t(" samples · avg. ")+memory.format(avg)+t(" % · peak ")+Math.round(Math.max(...history))+" %";
 }
 function labelFeed(text){
   $("streamText").textContent=text;
   $("stream").classList.toggle("off",text!=="Live");
   $("stream").setAttribute("aria-pressed",String(live));
-  $("stream").title=live?"Live-Anzeige pausieren · letzte 60 Sekunden":"Live-Anzeige fortsetzen";
+  $("stream").title=live?t("Pause live monitoring · last 60 seconds"):t("Resume live monitoring");
 }
 function connect(){
   feed?.close();feed=null;
-  if(!live||document.hidden){labelFeed("Pausiert");return}
-  labelFeed("Verbinde");
+  if(!live||document.hidden){labelFeed(t("Paused"));return}
+  labelFeed(t("Connecting"));
   const source=feed=new EventSource("/api/monitor");
   source.onmessage=event=>{
     if(source!==feed)return;
@@ -272,7 +272,7 @@ function connect(){
     lastStamp=v.t;
     labelFeed("Live");
     const temp=x=>x==null?"":x+" °C";
-    metric("cpu",v.cpu,temp(v.cpu_temp)||"Prozessor");
+    metric("cpu",v.cpu,temp(v.cpu_temp)||t("Processor"));
     metric("gpu",v.gpu,[temp(v.gpu_temp),v.watts==null?"":v.watts+" W"].filter(Boolean).join(" · "));
     for (const k of ["ram","vram"]){
       const total=v[k+"_total"],used=v[k+"_used"];
@@ -280,6 +280,7 @@ function connect(){
       metric(k,total&&used!=null?100*used/total:null,total&&used!=null?gb(used)+" / "+gb(total)+" GiB":"");
     }
     state.free_mb=v.vram_free;
+    if($("models").open)modelMemory();
     deviceInfo();
     if(!generating&&state.busy!==!!v.job?.id&&!saving)refresh();
     drawCharts();
@@ -290,6 +291,88 @@ $("stream").onclick=()=>{live=!live;remember("stream",live?"on":"off");connect()
 document.addEventListener("visibilitychange",connect);
 window.addEventListener("pagehide",()=>feed?.close());
 window.addEventListener("pageshow",e=>{if(e.persisted)connect()});
+let chosenModel=recalled("model") || "Q4_K_M";
+let monitorDownload, lastCatalog="";
+const decimal=(n,digits=1)=>n.toLocaleString(locale,{minimumFractionDigits:digits,maximumFractionDigits:digits});
+function selectModel(name){
+  if(!state.models?.some(m=>m.name===name && m.installed)) {
+    showMessage("err",t("Model not installed."));
+    return false;
+  }
+  chosenModel=name;
+  remember("model",name);
+  renderModels();
+  return true;
+}
+function modelMemory(){
+  $("modelMemory").textContent=state.cpu_only?t("CPU installation"):
+    state.free_mb==null?"":t("Free VRAM")+" · "+decimal(state.free_mb/1024)+" GiB";
+}
+function renderModels(){
+  const {models,download:dl={}}=state;
+  if(!models)return;
+  if(!models.some(m=>m.name===chosenModel && m.installed))
+    chosenModel=models.find(m=>m.installed)?.name||"Q4_K_M";
+  const running=["downloading","verifying"].includes(dl.state);
+  const target=models.find(m=>m.name===dl.name);
+  const progress=target && running ? decimal(100*(dl.bytes||0)/target.size)+" %":"";
+  $("activeModel").textContent=running?dl.name+" · "+(dl.state==="verifying"?t("Verifying …"):progress):chosenModel;
+  $("modelBadge").textContent=chosenModel;
+  const messages={
+    paused:t("Paused. You can resume the download."),
+    invalid:t("Checksum mismatch. Please download the model again."),
+    failed:t("Download failed. Check your connection and free space, then try again."),
+    done:t("Ready to select."),verifying:t("Verifying …"),downloading:progress
+  };
+  $("transfer").textContent=target?target.name+" · "+messages[dl.state]:"";
+  modelMemory();
+  clearTimeout(monitorDownload);
+  if(running)monitorDownload=setTimeout(fetchModels,1200);
+  const key=JSON.stringify([models,chosenModel,dl.state,dl.name,previewOnly]);
+  if(key===lastCatalog)return;
+  lastCatalog=key;
+  $("variants").replaceChildren(...models.map(m=>{
+    const row=document.createElement("div");
+    const selected=m.name===chosenModel && m.installed;
+    row.className="variant"+(selected?" selected":"");
+    const info=document.createElement("div"),title=document.createElement("strong"),sub=document.createElement("p");
+    title.textContent=m.name+(m.name==="Q4_K_M"?" · "+t("Default"):"");
+    sub.className="meta";
+    sub.textContent=decimal(m.size/1e9,2)+" GB · "+t("Estimated VRAM")+" "+decimal(m.vram)+" GB";
+    info.append(title,sub);
+    const button=document.createElement("button");
+    button.type="button";
+    const active=target===m && running;
+    button.className=m.installed && !selected?"primary":"outline";
+    button.disabled=selected || (!m.installed && (previewOnly || (running && (!active || dl.state==="verifying"))));
+    button.textContent=selected?t("Selected"):m.installed?t("Select"):active?
+      (dl.state==="verifying"?t("Verifying …"):t("Pause download")):
+      target===m && dl.state==="paused"?t("Resume"):t("Download");
+    button.onclick=async()=>{
+      if(m.installed){selectModel(m.name);$("models").close();return}
+      if(!active && !window.confirm(t("Download {name} ({size} GB) from Hugging Face?")
+        .replace("{name}",m.name).replace("{size}",decimal(m.size/1e9,2))))return;
+      button.disabled=true;
+      await fetchModels({action:active?"pause":"download",name:m.name});
+      button.disabled=false;
+    };
+    row.append(info,button);
+    return row;
+  }));
+}
+async function fetchModels(payload){
+  try{
+    const reply=await api("/api/models",payload?"POST":"GET",payload);
+    Object.assign(state,reply);
+    showMessage("modelError");
+    renderModels();
+    if(reply.download.state==="done" && !state.ready)refresh();
+  }catch(e){
+    showMessage("modelError",e.message);
+    if(!payload)monitorDownload=setTimeout(fetchModels,4000);
+  }
+}
+$("openModels").onclick=()=>{$("models").showModal();fetchModels()};
 modified();
 startStudio();
 connect();

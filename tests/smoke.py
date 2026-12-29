@@ -40,6 +40,8 @@ with tempfile.TemporaryDirectory() as folder:
         hz=sum(x<0<=y for x,y in zip(pcm,pcm[1:]))/duration
         assert 465<hz<515, hz
     env=dict(os.environ,NEUSTIMME_DATA=folder,NEUSTIMME_PORT=port)
+    if os.name!='nt':
+        env['LD_LIBRARY_PATH']=str(ROOT/'runtime/cuda/lib')+os.pathsep+env.get('LD_LIBRARY_PATH','')
     proc=sp.Popen([sys.executable,'-I','-X','utf8','server.py'],env=env,stdout=sp.PIPE)
     try:
         assert 'http://' in proc.stdout.readline().decode('utf-8')
@@ -49,9 +51,17 @@ with tempfile.TemporaryDirectory() as folder:
             sample=json.loads(stream.readline()[6:])
             assert sample['ram_used']>0 and 0<=sample['cpu']<=100
         if '--synthesize' in sys.argv:
+            chosen='Q5_K_M' if '--test-download' in sys.argv else 'Q4_K_M'
+            if '--test-download' in sys.argv:
+                info=api('/api/models',dict(action='download',name=chosen))
+                for _ in range(900):
+                    if info['download'].get('state') not in ('downloading','verifying'): break
+                    time.sleep(1)
+                    info=api('/api/models')
+                assert any(m['name']==chosen and m['installed'] for m in info['models']),info
             assert api('/api/state')['ready']
             key=uuid.uuid4().hex
-            payload=dict(id=key,text='Good morning!',voice='',mode='auto',emotion='',settings={'pitch':0.5})
+            payload=dict(id=key,model=chosen,text='Good morning!',voice='',mode='auto',emotion='',settings={'pitch':0.5})
             assert api('/api/jobs',payload)['id']==key
             assert api('/api/jobs',payload)['id']==key
             for _ in range(1200):
@@ -59,14 +69,15 @@ with tempfile.TemporaryDirectory() as folder:
                 if result['status']!='running': break
                 time.sleep(1)
             assert result['status']=='done',result
+            assert result['result']['model']==chosen
             assert len(api('/api/state')['clips'])==1
             wav=request(result['result']['url']).read()
             with wave.open(io.BytesIO(wav)) as w:
                 assert w.getparams()[:3]==(1,2,44100) and w.getnframes()>4410
-            print('Synthesis OK',result['result']['mode'],result['result']['seconds'],flush=True)
+            print('Synthesis OK',chosen,result['result']['mode'],result['result']['seconds'],flush=True)
             helper=Path('build')/('prepare-profile.exe' if os.name=='nt' else 'prepare-profile')
-            sp.run([helper,'models/s2-pro-q4_k_m.gguf',tone,tmp/'test.s2voice'],
-                   input=b'Test',check=True,timeout=300)
+            sp.run([helper,'models/s2-pro-'+chosen.lower()+'.gguf',tone,tmp/'test.s2voice'],
+                   input=b'Test',env=env,check=True,timeout=300)
             assert (tmp/'test.s2voice').stat().st_size>44
     finally:
         proc.terminate()

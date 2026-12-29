@@ -39,6 +39,22 @@ cd NeuStimme
 
 For NVIDIA use `./install.sh` instead of `./install.sh --cpu`. This downloads the project-local CUDA 13.2 toolchain, CMake and Ninja. A compatible NVIDIA driver and host compiler are required. The build targets the local GPU by default. To specify a target, for example on an RTX 5070 Laptop, use `CUDA_ARCH=120a-real ./install.sh --rebuild`. Use `./stop.sh` to stop the user service, or **Ctrl+C** in foreground mode.
 
+## Language and model selection
+
+The interface starts in **English**. Switch between **EN** and **DE** in the top bar. The browser remembers the choice, and switching keeps your script. The language of the spoken text is independent of the interface language.
+
+Under **Voice & sound → Model**, choose **Download**, confirm the size, then choose **Select** after verification. The model stays on disk for future sessions. Downloads can be paused and resumed. History records the model used for each clip. The model selector applies to the next generation.
+
+| S2 Pro variant | Download | Estimated VRAM with full GPU offload |
+| --- | ---: | ---: |
+| Q4_K_M · default | 3.57 GB | ~7.2 GB |
+| Q5_K_M | 4.03 GB | ~7.7 GB |
+| Q6_K | 4.53 GB | ~8.2 GB |
+| Q8_0 | 5.63 GB | ~9.3 GB |
+| F16 | 9.91 GB | ~13.6 GB |
+
+These are precision variants of the same model. Less quantization may improve detail. Actual quality depends on the voice and input. For an 8 GB GPU, start with Q4_K_M and Automatic. The estimates use the [s2.cpp memory example](https://github.com/rodrigomatta/s2.cpp#understanding-vram-usage) plus the difference in [file sizes](https://huggingface.co/rodrigomt/s2-pro-gguf/tree/main). They are rough planning figures. Leave space for the desktop and other applications. Each download is checked against a pinned SHA-256 digest before activation.
+
 ## First recording
 
 - Open [NeuStimme on this computer](http://127.0.0.1:7860/). Use the random voice for a quick test. Type in the language you want to hear. Try **Good morning! How are you today?** or **Guten Morgen! Wie geht es dir heute?**

@@ -5,9 +5,9 @@ const input = $("text");
 const voice = $("voice");
 const mode = $("mode");
 const emotion = $("emotion");
-const memory = new Intl.NumberFormat("de-DE", {maximumFractionDigits: 1});
-const dates = new Intl.DateTimeFormat("de-DE", {day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit"});
-const modeNames = {audio:"Klang bearbeiten", profile:"Stimmprofil erstellen · CPU", cuda:"CUDA", hybrid:"Hybrid", cpu:"CPU"};
+const memory = new Intl.NumberFormat(locale, {maximumFractionDigits: 1});
+const dates = new Intl.DateTimeFormat(locale, {day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit"});
+const modeNames = {audio:t("Processing audio"), profile:t("Creating voice profile · CPU"), cuda:"CUDA", hybrid:"Hybrid", cpu:"CPU"};
 const moods = Object.fromEntries([...emotion.options].map(opt => [opt.value, opt.text]));
 let state = {ready:false, busy:false, voices:[], clips:[]};
 let generating = false;
@@ -23,20 +23,21 @@ const showMessage = (id, message = "") => {
 };
 const duration = s => Math.floor(s/60) + ":" + String(Math.floor(s%60)).padStart(2,"0");
 const makeOption = (v, name) => new Option(name, v);
+const voiceName = item => item.voice_id ? item.voice : t("Random voice");
 const getVoice = () => state.voices.find(item => item.id === voice.value);
 const modified = () => {
   $("counter").textContent = input.value.length + " / 1200";
-  input.setCustomValidity(input.value && !input.value.trim() ? "Bitte gib einen Sprechtext ein." : "");
+  input.setCustomValidity(input.value && !input.value.trim() ? t("Please enter some text.") : "");
   $("example").hidden = !!input.value;
   $("clear").hidden = !input.value;
   $("copyText").disabled = !input.value.trim();
-  $("copyText").textContent = "Text kopieren";
+  $("copyText").textContent = t("Copy text");
 };
 
 function restrictPreview() {
   previewOnly=true;
   showState();
-  const message="Diese Verbindung blockiert Änderungen (HTTP 403). Öffne das Studio am Laptop im Browser.";
+  const message=t("This connection blocks changes (HTTP 403). Open the studio in a browser on the host computer.");
   return Object.assign(new Error(message), {status:403});
 }
 
@@ -61,11 +62,11 @@ $("recheck").onclick=checkAccess;
 $("copyText").onclick=async()=>{
   try {
     await navigator.clipboard.writeText(input.value);
-    $("copyText").textContent="Text kopiert";
+    $("copyText").textContent=t("Text copied");
   } catch {
     input.focus();
     input.select();
-    $("copyText").textContent="Text markiert";
+    $("copyText").textContent=t("Text selected");
   }
 };
 
@@ -84,13 +85,13 @@ async function api(url, method="GET", body, signal) {
   } catch {
     const status=response?.status;
     if (method!=="GET" && status===403) throw restrictPreview();
-    const message = status ? "Unerwartete Antwort (HTTP "+status+"). Prüfe die Verbindung zum lokalen Studio."
-      : "Keine Verbindung zu NeuStimme. Prüfe, ob der lokale Server läuft.";
+    const message = status ? t("Unexpected response (HTTP ")+status+t("). Check the connection to the local studio.")
+      : t("Cannot reach NeuStimme. Check that the local server is running.");
     throw Object.assign(new Error(message), {transport:true,status});
   }
   if (method!=="GET" && response.status===403) throw restrictPreview();
   if (!response.ok || result.error) {
-    throw Object.assign(new Error(result.error || "Die Anfrage ist fehlgeschlagen (HTTP "+response.status+")."),{status:response.status});
+    throw Object.assign(new Error(t(result.error) || t("Request failed (HTTP ")+response.status+")."),{status:response.status});
   }
   return result;
 }
@@ -105,53 +106,56 @@ preview.onplay = () => {
   stopAudio(preview);
   $("preview").textContent = "Pause";
 };
-preview.onpause = preview.onended = () => { $("preview").textContent = "Anhören"; };
+preview.onpause = preview.onended = () => { $("preview").textContent = t("Preview"); };
 $("preview").onclick = async () => {
   if (!preview.paused) return preview.pause();
   const item = getVoice();
   if (!item) return;
   if (preview.getAttribute("src") !== item.url) preview.src = item.url;
   try { await preview.play(); }
-  catch { showMessage("err","Die Vorschau lässt sich nicht abspielen."); }
+  catch { showMessage("err",t("Cannot play the preview.")); }
 };
 function voiceInfo() {
   preview.pause();
   const item = getVoice();
   $("preview").hidden = !item;
   $("deleteVoice").hidden = !item;
-  $("deleteVoice").title = item ? item.name+" löschen" : "";
+  $("deleteVoice").title = item ? t("Delete {name}").replace("{name}",()=>item.name) : "";
   if (state.ready) remember("voice",voice.value);
   $("voiceIcon").setAttribute("href", item ? "#i-person" : "#i-shuffle");
-  $("voiceInfo").textContent = item ? "Referenz · " + duration(Math.round(item.seconds))
-    : "Die Stimme variiert bei jeder Ausgabe.";
+  $("voiceInfo").textContent = item ? t("Reference · ") + duration(Math.round(item.seconds))
+    : t("The voice changes with each generation.");
 }
 function deviceInfo() {
   const gpu = state.device || "";
-  const available = state.free_mb != null ? memory.format(state.free_mb/1024) + " GiB VRAM frei" : "";
-  $("device").textContent = mode.value === "cpu" ? "Die CPU übernimmt die Berechnung."
+  const available = state.free_mb != null ? memory.format(state.free_mb/1024) + t(" GiB VRAM free") : "";
+  $("device").textContent = mode.value === "cpu" || state.cpu_only ? t("Processing on the CPU.")
     : [gpu.replace(/^NVIDIA (GeForce )?/,"").replace(/ Laptop GPU$/," Laptop"),available].filter(Boolean).join(" · ");
 }
 function showState() {
   const busy = generating || state.busy;
   const status = $("status");
   status.dataset.state = previewOnly ? "preview" : busy ? "working" : state.ready ? "ok" : "error";
-  status.textContent = previewOnly ? "Vorschau" : busy ? "In Arbeit" : state.ready ? "Lokal bereit" : "Nicht bereit";
+  status.textContent = previewOnly ? t("Read-only preview") : busy ? t("Working") : state.ready ? t("Ready locally") : t("Not ready");
   $("readOnly").hidden=!previewOnly;
   $("generate").hidden=previewOnly;
   $("copyText").hidden=!previewOnly;
   $("generate").disabled = previewOnly || busy || !state.ready;
   $("generate").classList.toggle("busy", busy);
-  $("generate").querySelector("span").textContent = generating ? "Wird erzeugt …"
-    : state.busy ? "In Arbeit …" : "Sprache erzeugen";
+  $("generate").querySelector("span").textContent = generating ? t("Generating …")
+    : state.busy ? t("Working …") : t("Generate speech");
   for (const element of [voice,mode,emotion,$("example"),$("manage"),$("add"),$("reset"),$("advanced"),$("clear"),...document.querySelectorAll(".controls input,.inline-tags button")]) {
     element.disabled = generating;
   }
   input.readOnly = generating;
+  $("language").disabled = generating;
+  $("openModels").disabled = generating;
+  if (state.models) renderModels();
   for (const button of document.querySelectorAll(".restore")) button.disabled = generating;
   for (const button of document.querySelectorAll("#add,#newVoice,.remove")) {
     button.disabled=previewOnly || generating || (button.id==="deleteVoice" && busy);
   }
-  if (!generating) $("progress").textContent = state.busy ? "Ein Auftrag läuft bereits." : "";
+  if (!generating) $("progress").textContent = state.busy ? t("Another job is running.") : "";
   deviceInfo();
 }
 function choose(id) {
@@ -169,20 +173,20 @@ function card(item, isVoice) {
   if (isVoice) {
     title.textContent = item.name;
     description.textContent = item.transcript;
-    node.querySelector(".meta").textContent = "Referenz · "+length;
+    node.querySelector(".meta").textContent = t("Reference · ")+length;
     const player=node.querySelector("audio");
     player.src=item.url;
-    player.setAttribute("aria-label",item.name+" anhören");
+    player.setAttribute("aria-label",t("Preview {name}").replace("{name}",()=>item.name));
     restore.onclick = () => {
       $("library").close();
       choose(item.id);
       input.focus();
     };
   } else {
-    title.textContent = [item.voice || "Zufallsstimme", moods[item.emotion] || "Neutral"].join(" · ");
+    title.textContent = [voiceName(item), moods[item.emotion] || "Neutral"].join(" · ");
     const stamp = new Date(item.created);
     const sub = document.createElement("span");
-    sub.textContent = [modeNames[item.mode],length, Number.isNaN(stamp.getTime()) ? "" : dates.format(stamp)]
+    sub.textContent = [item.model||"Q4_K_M",modeNames[item.mode],length, Number.isNaN(stamp.getTime()) ? "" : dates.format(stamp)]
       .filter(Boolean).join(" · ");
     title.append(sub);
     description.textContent = item.text;
@@ -190,26 +194,27 @@ function card(item, isVoice) {
     node.querySelector(".download").href = item.url+"?download=1";
     node.querySelector(".listen").onclick = () => playItem(item);
     restore.onclick = () => {
-      if (input.value.trim() && input.value !== item.text && !window.confirm("Aktuellen Sprechtext ersetzen?")) return;
+      if (input.value.trim() && input.value !== item.text && !window.confirm(t("Replace the current text?"))) return;
       const match = state.voices.find(v => v.id === item.voice_id);
       choose(match?.id);
       input.value = item.text;
       emotion.value = item.emotion in moods ? item.emotion : "";
-      mode.value = item.requested_mode || "auto";
+      mode.value = state.cpu_only ? "cpu" : item.requested_mode || "auto";
+      const restored=selectModel(item.model||"Q4_K_M");
       applySettings(item.settings || {});
       saveSettings();
       modified();
       deviceInfo();
       input.focus();
-      showMessage("err", !match && item.voice_id
-        ? "Die frühere Stimme ist nicht mehr verfügbar. Wähle eine andere Stimme aus." : "");
+      if(restored) showMessage("err", !match && item.voice_id
+        ? t("This voice is no longer available. Choose another voice.") : "");
     };
   }
   node.querySelector(".remove").onclick = () => confirmDelete(item, isVoice);
   return node;
 }
 function renderVoices(selected) {
-  voice.replaceChildren(makeOption("","Zufallsstimme"), ...state.voices.map(v => makeOption(v.id, v.name)));
+  voice.replaceChildren(makeOption("",t("Random voice")), ...state.voices.map(v => makeOption(v.id, v.name)));
   choose(selected);
   $("voiceCount").textContent = state.voices.length;
   $("noVoices").hidden = state.voices.length > 0;
@@ -243,9 +248,11 @@ async function refresh() {
     if (n !== requestNumber) return;
     const changed = JSON.stringify(state.voices) !== JSON.stringify(fresh.voices);
     state = fresh;
+    for (const opt of mode.options) opt.disabled=!!state.cpu_only && ["cuda","hybrid"].includes(opt.value);
+    if (mode.selectedOptions[0]?.disabled) mode.value="auto";
     if (changed) renderVoices(voice.value || recalled("voice"));
     renderHistory();
-    showMessage("offline", state.ready ? "" : "Das Sprachmodell ist noch nicht bereit. NeuStimme prüft den Status automatisch.");
+    showMessage("offline", state.ready ? "" : t("The speech model is not ready yet. NeuStimme will check again automatically."));
   } catch (error) {
     if (n !== requestNumber) return;
     state.ready = false;
@@ -269,7 +276,7 @@ async function jobRequest(id, payload) {
       ? await api("/api/jobs","POST",{...payload,id},controller.signal)
       : await api("/api/jobs/"+id,"GET",undefined,controller.signal);
     if(reply.id!==id || !(reply.status==="running" || (reply.status==="done" && reply.result?.id))) {
-      throw Object.assign(new Error("Auftragsstatus nicht lesbar."),{transport:true});
+      throw Object.assign(new Error(t("Cannot read job status.")),{transport:true});
     }
     return reply;
   } finally {clearTimeout(timer)}
@@ -290,9 +297,9 @@ async function waitForResult(id,payload) {
         if (!e.transport) throw e;
         if (send) firstError=e;
         send=false;
-        if (++errors>5) throw new Error(e.message+" Prüfe vor dem nächsten Versuch den Verlauf.");
+        if (++errors>5) throw new Error(e.message+t(" Check your history before trying again."));
       }
-      $("progress").textContent="Verbindung wird geprüft …";
+      $("progress").textContent=t("Checking connection …");
       await delay(Math.min(3000,errors*750));
       continue;
     }
@@ -317,7 +324,7 @@ mode.onchange = () => {deviceInfo();saveSettings()};
 emotion.onchange = () => saveSettings();
 input.oninput = modified;
 $("example").onclick = () => {
-  input.value = "Heute Morgen lag noch Nebel über dem See. Und dann, ganz plötzlich, kam die Sonne heraus.";
+  input.value = t("There was still mist over the lake this morning. Then, all of a sudden, the sun came out.");
   modified();
   input.focus();
 };
@@ -328,7 +335,7 @@ $("studio").onsubmit = async event => {
   const id=jobKey();
   try {sessionStorage.setItem("neustimme.job",id)} catch {}
   await followJob(id,{
-    text:input.value.trim(), voice:voice.value, emotion:emotion.value, mode:mode.value, settings:settings
+    text:input.value.trim(), model:chosenModel, voice:voice.value, emotion:emotion.value, mode:mode.value, settings:settings
   });
 };
 async function followJob(id,payload) {
@@ -337,8 +344,8 @@ async function followJob(id,payload) {
   showState();
   const start = Date.now();
   function elapsed() {
-    const part = job.total>1 ? "Teil " + job.part + "/" + job.total + " · " : "";
-    $("progress").textContent = part + (modeNames[job.mode] || "Berechnung läuft") + " · " + duration((Date.now() - start)/1000);
+    const part = job.total>1 ? t("Part ") + job.part + "/" + job.total + " · " : "";
+    $("progress").textContent = part + (modeNames[job.mode] || t("Processing")) + " · " + duration((Date.now() - start)/1000);
   }
   elapsed();
   const timer = setInterval(elapsed, 1000);
@@ -402,7 +409,7 @@ $("file").onchange = () => {
   const file = $("file").files[0];
   if (!file) return;
   if (!/\.(wav|mp3)$/i.test(file.name) || file.size > 25*1024*1024 || !file.size) {
-    showMessage("uploadError","Bitte wähle eine WAV- oder MP3-Datei mit bis zu 25 MiB.");
+    showMessage("uploadError",t("Select a WAV or MP3 file up to 25 MiB."));
     $("file").value = "";
     return;
   }
@@ -417,14 +424,14 @@ $("uploadForm").onsubmit = async event => {
   for (const field of ["name","transcript"]) {
     if (!body.get(field).trim()) {
       $(field).focus();
-      return showMessage("uploadError","Gib der Stimme einen Namen und ergänze den genauen Wortlaut.");
+      return showMessage("uploadError",t("Enter a voice name and the exact transcript."));
     }
     body.set(field,body.get(field).trim());
   }
   showMessage("uploadError");
   saving = true;
   for (const el of $("uploadForm").elements) el.disabled = true;
-  $("saveVoice").textContent = "Speichere …";
+  $("saveVoice").textContent = t("Saving …");
   try {
     const item = await api("/api/voices","POST",body);
     state.voices = [item,...state.voices.filter(v => v.id !== item.id)];
@@ -437,17 +444,17 @@ $("uploadForm").onsubmit = async event => {
   } finally {
     saving = false;
     for (const el of $("uploadForm").elements) el.disabled = false;
-    $("saveVoice").textContent = "Stimme speichern";
+    $("saveVoice").textContent = t("Save voice");
   }
 };
 
 function confirmDelete(item, isVoice) {
   stopAudio();
   const kind = isVoice ? "voices" : "clips";
-  $("question").textContent = isVoice ? "Stimme löschen?" : "Ausgabe löschen?";
+  $("question").textContent = isVoice ? t("Delete voice?") : t("Delete recording?");
   $("confirmText").textContent = isVoice
-    ? "Die Aufnahme, Abschrift und das Stimmprofil von „" + item.name + "“ werden endgültig gelöscht. Deine erzeugten Audiodateien bleiben im Verlauf."
-    : "Damit löschst du diese WAV-Datei und den zugehörigen Eintrag im Verlauf endgültig.";
+    ? t("Permanently delete the recording, transcript and voice profile for “") + item.name + t("”? Your generated recordings will remain in history.")
+    : t("This permanently deletes the WAV file and its history entry.");
   showMessage("deleteError");
   $("confirm").showModal();
   $("remove").onclick = async () => {
