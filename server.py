@@ -296,6 +296,32 @@ def parse_form(mime, body):
         fields[name] = data if name=='file' else data.decode('utf-8')
     return fields
 
+WHISPER_LOCK=threading.Lock()
+
+def transcribe(raw, language):
+    if language not in ('auto','en','de'): raise Problem('Invalid input.')
+    if not raw or len(raw)>MAX_AUDIO: raise Problem('Choose a file up to 25 MiB.')
+    if not WHISPER_LOCK.acquire(blocking=False):
+        raise Problem('Whisper is busy. Please try again shortly.',409)
+    try:
+        with tempfile.TemporaryDirectory(dir=DATA) as d:
+            src, wav = Path(d)/'upload', Path(d)/'sample.wav'
+            src.write_bytes(raw)
+            convert(src,wav,'voice')
+            result=sp.run([sys.executable,'-I','-X','utf8',ROOT/'transcribe.py',wav,language],
+                          capture_output=True,encoding='utf-8',timeout=480)
+            if result.returncode:
+                messages={
+                    'missing':'Install whisper-cli on Linux. See the Whisper instructions in the README.',
+                    'download':'Whisper setup failed. Check your internet connection and disk space.',
+                    'checksum':'Whisper model checksum mismatch. Check models/ggml-base-q5_1.bin.',
+                    'empty':'No speech detected. Try selecting the recording language.'
+                }
+                raise Problem(messages.get(result.stderr.strip(),'Whisper failed. You can enter the transcript manually.'),422)
+            return {'transcript':result.stdout.strip()}
+    finally:
+        WHISPER_LOCK.release()
+
 def upload(fields):
     name = required(fields,'name',60,'Name')
     if name.casefold() in ('zufallsstimme','random voice'):
@@ -694,6 +720,9 @@ class Handler(BaseHTTPRequestHandler):
                         raise Problem('Generation has already finished.',409)
                     CANCEL.set()
                 return self.json({'ok':True})
+            if p=='/api/transcribe':
+                if mime!='application/octet-stream': raise Problem('Select a file.')
+                return self.json(transcribe(self.body(MAX_AUDIO),self.headers.get('X-Whisper-Language','auto')))
             if p=='/api/voices':
                 if mime!='multipart/form-data': raise Problem('Select a file.')
                 fields = parse_form(self.headers['Content-Type'], self.body(MAX_AUDIO+32768))

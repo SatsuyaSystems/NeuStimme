@@ -2,6 +2,22 @@
 
 // English is the source language. Only translate application strings, never user content.
 const german = {
+  "Recording language": "Sprache der Aufnahme",
+  "Auto-detect": "Automatisch",
+  "English": "Englisch",
+  "German": "Deutsch",
+  "Transcribe with Whisper": "Mit Whisper transkribieren",
+  "Local transcription. First use may download about 60 MB.": "Lokale Transkription. Beim ersten Mal werden ggf. etwa 60 MB geladen.",
+  "Replace the current transcript?": "Die bisherige Abschrift ersetzen?",
+  "Transcribing locally … The first run may take longer.": "Whisper transkribiert lokal … Beim ersten Mal kann es länger dauern.",
+  "Check the transcript before saving.": "Prüfe die Abschrift vor dem Speichern.",
+  "You can also type the transcript manually.": "Du kannst den Text auch selbst eingeben.",
+  "Whisper is busy. Please try again shortly.": "Whisper arbeitet noch. Bitte versuche es gleich erneut.",
+  "Install whisper-cli on Linux. See the Whisper instructions in the README.": "Installiere whisper-cli unter Linux. Die Anleitung findest du im Whisper-Abschnitt der README.",
+  "Whisper setup failed. Check your internet connection and disk space.": "Whisper konnte nicht eingerichtet werden. Prüfe Internetverbindung und Speicherplatz.",
+  "Whisper model checksum mismatch. Check models/ggml-base-q5_1.bin.": "Die Whisper-Prüfsumme stimmt nicht. Prüfe models/ggml-base-q5_1.bin.",
+  "No speech detected. Try selecting the recording language.": "Keine Sprache erkannt. Wähle die Sprache der Aufnahme aus.",
+  "Whisper failed. You can enter the transcript manually.": "Whisper ist fehlgeschlagen. Du kannst die Abschrift selbst eingeben.",
   "Model": "Modell",
   "Speech model": "Sprachmodell",
   "Larger models preserve more detail and need more memory. GPU estimates vary with the text and settings. Automatic mode can use the CPU.": "Größere Modelle speichern mehr Details und benötigen mehr Speicher. Die VRAM-Schätzung hängt von Text und Einstellungen ab. Im Automatikmodus kann die CPU mithelfen.",

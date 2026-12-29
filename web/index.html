@@ -187,6 +187,13 @@
       <p class="meta" id="fileInfo">WAV or MP3 · 1–60 seconds · up to 25 MiB. For best results, use 10–30 seconds of clear speech without music.</p>
       <audio id="sample" controls hidden aria-label="Play reference"></audio>
       <label for="transcript">Exact transcript</label>
+      <div id="asrTools">
+        <select id="asrLang" aria-label="Recording language">
+          <option value="auto">Auto-detect</option><option value="en">English</option><option value="de">German</option>
+        </select>
+        <button type="button" class="outline" id="asr" disabled><svg aria-hidden="true"><use href="#i-mic"/></svg><span>Transcribe with Whisper</span></button>
+      </div>
+      <p class="meta" role="status" id="asrHint">Local transcription. First use may download about 60 MB.</p>
       <textarea name="transcript" id="transcript" rows="4" required maxlength="1200" placeholder="Type exactly what the speaker says in the recording."></textarea>
       <p class="notice error" id="uploadError" role="alert" hidden></p>
       <div class="dialog-actions">

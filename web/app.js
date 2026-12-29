@@ -73,7 +73,10 @@ $("copyText").onclick=async()=>{
 async function api(url, method="GET", body, signal) {
   const headers = {};
   if (method !== "GET") headers["X-Neustimme"] = "1";
-  if (body && !(body instanceof FormData)) {
+  if (body instanceof Blob) {
+    headers["Content-Type"]="application/octet-stream";
+    headers["X-Whisper-Language"]=$("asrLang").value;
+  } else if (body && !(body instanceof FormData)) {
     body = JSON.stringify(body);
     headers["Content-Type"] = "application/json";
   }
@@ -390,6 +393,7 @@ $("add").onclick = $("newVoice").onclick = () => {
   $("library").close();
   stopAudio();
   $("uploadForm").reset();
+  resetWhisper();
   showMessage("uploadError");
   $("upload").showModal();
 };
@@ -401,9 +405,52 @@ function clearSample() {
   if (sampleUrl) URL.revokeObjectURL(sampleUrl);
   sampleUrl = "";
 }
-$("upload").onclose = clearSample;
+let recognition=null;
+let suggestedText="";
+function resetWhisper(){
+  recognition?.abort();
+  recognition=null;
+  $("asr").disabled=true;
+  $("asrLang").disabled=false;
+  $("transcript").readOnly=false;
+  if($("transcript").value===suggestedText) $("transcript").value="";
+  suggestedText="";
+  $("saveVoice").disabled=saving;
+  $("asrHint").textContent=t("Local transcription. First use may download about 60 MB.");
+}
+$("asr").onclick=async()=>{
+  const file=$("file").files[0], field=$("transcript");
+  if(!file || recognition || saving)return;
+  if(field.value.trim() && !window.confirm(t("Replace the current transcript?")))return;
+  const controller=recognition=new AbortController();
+  field.readOnly=true;
+  $("asr").disabled=$("asrLang").disabled=$("saveVoice").disabled=true;
+  showMessage("uploadError");
+  $("asrHint").textContent=t("Transcribing locally … The first run may take longer.");
+  try {
+    const reply=await api("/api/transcribe","POST",file,controller.signal);
+    if(recognition!==controller)return;
+    suggestedText=field.value=reply.transcript;
+    $("asrHint").textContent=t("Check the transcript before saving.");
+    if(field.value.length>field.maxLength)
+      showMessage("uploadError",t("Transcript must be 1 to 1200 characters long."));
+    field.focus();
+  } catch(error) {
+    if(recognition!==controller)return;
+    showMessage("uploadError",error.message);
+    $("asrHint").textContent=t("You can also type the transcript manually.");
+  } finally {
+    if(recognition===controller){
+      recognition=null;
+      field.readOnly=false;
+      $("asr").disabled=$("asrLang").disabled=$("saveVoice").disabled=false;
+    }
+  }
+};
+$("upload").onclose = ()=>{resetWhisper();clearSample()};
 $("upload").oncancel = event => { if (saving) event.preventDefault(); };
 $("file").onchange = () => {
+  resetWhisper();
   clearSample();
   showMessage("uploadError");
   const file = $("file").files[0];
@@ -413,13 +460,14 @@ $("file").onchange = () => {
     $("file").value = "";
     return;
   }
+  $("asr").disabled=false;
   sampleUrl = URL.createObjectURL(file);
   $("sample").src = sampleUrl;
   $("sample").hidden = false;
 };
 $("uploadForm").onsubmit = async event => {
   event.preventDefault();
-  if (saving) return;
+  if (saving || recognition) return;
   const body = new FormData(event.currentTarget);
   for (const field of ["name","transcript"]) {
     if (!body.get(field).trim()) {

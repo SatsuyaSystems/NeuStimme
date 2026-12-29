@@ -21,3 +21,4 @@ __pycache__/
 *.exe
 *.dll
 *.pdb
+ggml-*.bin

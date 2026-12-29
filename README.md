@@ -63,6 +63,14 @@ These are precision variants of the same model. Less quantization may improve de
 - Start with automatic compute selection. It can offload work to the CPU when VRAM is scarce. CPU-only rendering may be slow. The saved WAV includes the selected speed and pitch.
 - Deleting a voice removes its local reference, transcript and profile. Previously generated clips remain in history until deleted separately.
 
+## Whisper transcription
+
+Open **Add voice**, choose the WAV or MP3 and click **Transcribe with Whisper**. The language defaults to automatic detection. For short clips you can choose English or German explicitly. Check and edit the result before saving. Manual input remains available.
+
+- **Windows x64** downloads the official [whisper.cpp 1.8.2 CPU package](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.8.2) on first use. No extra build is required.
+- **Linux** needs `whisper-cli` on PATH. On distributions offering it, run `sudo apt install whisper.cpp-tools`. Alternatively place a working whisper.cpp CLI at `runtime/whisper/whisper-cli`, with its libraries if needed.
+- The first use downloads the [multilingual Whisper Base Q5_1 model](https://huggingface.co/ggerganov/whisper.cpp) (~60 MB) into `models/`. Downloads are checked against SHA-256. Transcription runs locally on CPU without sending audio to an online service. Subsequent use works offline.
+
 ## Privacy and licensing
 
 The server listens on loopback only. Other users on the same computer may be able to access it. There is no login. Do not expose it to the network. A read-only remote preview may show HTTP 403. Use a browser **on the host computer**. Back up `data/` with the server stopped. It contains unencrypted voices, transcripts and output. After setup the app works offline.

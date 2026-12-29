@@ -63,6 +63,14 @@ Alle Varianten nutzen dasselbe Modell mit unterschiedlicher Präzision. Geringer
 - Beginne mit automatischer Berechnung. Bei knappem VRAM kann die CPU Teile übernehmen. Die reine CPU-Berechnung kann lange dauern. Tempo und Tonhöhe werden in die WAV-Datei übernommen.
 - Beim Löschen einer Stimme verschwinden Aufnahme, Abschrift und Profil. Bereits erzeugte WAV-Dateien kannst du im Verlauf separat löschen.
 
+## Abschrift mit Whisper
+
+Öffne **Stimme hinzufügen**, wähle eine WAV- oder MP3-Datei und klicke auf **Mit Whisper transkribieren**. Die Sprache wird automatisch erkannt. Bei kurzen Aufnahmen kannst du Deutsch oder Englisch vorgeben. Prüfe und korrigiere den Text vor dem Speichern. Du kannst ihn auch selbst eingeben.
+
+- **Windows x64** lädt beim ersten Einsatz das fertige [CPU-Paket von whisper.cpp 1.8.2](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.8.2). Ein zusätzlicher Build entfällt.
+- **Linux** benötigt `whisper-cli` im PATH. Wenn deine Distribution das Paket anbietet, nutze `sudo apt install whisper.cpp-tools`. Alternativ kannst du die ausführbare Datei mit den benötigten Bibliotheken unter `runtime/whisper/whisper-cli` ablegen.
+- Beim ersten Einsatz wird das [mehrsprachige Whisper-Base-Modell Q5_1](https://huggingface.co/ggerganov/whisper.cpp) mit rund 60 MB in `models/` geladen. Die Downloads werden per SHA-256 geprüft. Die Aufnahme bleibt auf dem Rechner. Die Transkription läuft auf der CPU und funktioniert anschließend offline.
+
 ## Datenschutz und Nutzungsbedingungen
 
 Der Server ist nur auf diesem Computer erreichbar. Andere lokale Benutzer könnten ebenfalls Zugriff haben. Es gibt keine Anmeldung. Gib den Dienst daher nicht im Netzwerk frei. Wenn eine schreibgeschützte Vorschau HTTP 403 meldet, nutze den Browser **auf dem Rechner mit NeuStimme**. Für ein Backup kopiere bei gestopptem Server den Ordner `data/`. Stimmen, Abschriften und Ausgaben liegen dort unverschlüsselt. Nach der Installation funktioniert die App offline.
