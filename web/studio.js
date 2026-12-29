@@ -162,10 +162,17 @@ function filterClips(){
   $("empty").textContent=q?t("No matching recordings."):t("No recordings yet.");
 }
 $("search").oninput=filterClips;
+function repeatEffect(on) {
+  track.loop=on;
+  $("repeatSfx").setAttribute("aria-pressed",String(on));
+}
+$("repeatSfx").onclick=()=>repeatEffect(!track.loop);
 function selectTrack(clip) {
   track.pause();
   pendingWave?.abort();
   current=clip||null;
+  $("repeatSfx").hidden=clip?.mode!=="sfx";
+  repeatEffect(clip?.mode==="sfx" && !!clip.settings.loop);
   $("transport").hidden=$("saveCurrent").hidden=!clip;
   $("noCurrent").hidden=!!clip;
   peaks=[];
@@ -174,7 +181,7 @@ function selectTrack(clip) {
   }
   track.src=clip.url;
   $("saveCurrent").href=clip.url+"?download=1";
-  $("trackInfo").textContent=clip.mode==="music"?musicUI.title(clip):clip.mode==="dialog"?clip.name:[voiceName(clip),moods[clip.emotion]||"Neutral",modeNames[clip.mode]].join(" · ");
+  $("trackInfo").textContent=clip.mode==="sfx"?sfxUI.title(clip):clip.mode==="music"?musicUI.title(clip):clip.mode==="dialog"?clip.name:[voiceName(clip),moods[clip.emotion]||"Neutral",modeNames[clip.mode]].join(" · ");
   $("trackInfo").title=clip.text;
   $("seek").value=0;
   pendingWave=new AbortController();

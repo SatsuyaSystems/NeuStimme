@@ -2,9 +2,9 @@
 
 [Deutsch · Installationsanleitung](README.de.md) · [Windows CI](https://github.com/SatsuyaSystems/NeuStimme/actions/workflows/windows.yml)
 
-**Built with Fish Audio** · Local voice and music studio for Windows x64 and Linux x86-64. NeuStimme uses [s2.cpp](https://github.com/rodrigomatta/s2.cpp) and [Fish Audio S2 Pro Q4_K_M](https://huggingface.co/rodrigomt/s2-pro-gguf) for speech. Add [ACE Music](https://github.com/ACE-Music/ACE-Music-V1-Flash) for songs and instrumentals.
+**Built with Fish Audio** · Local studio for speech, music and sound effects on Windows x64 and Linux x86-64. NeuStimme uses [s2.cpp](https://github.com/rodrigomatta/s2.cpp) and [Fish Audio S2 Pro Q4_K_M](https://huggingface.co/rodrigomt/s2-pro-gguf) for speech. Add [ACE Music](https://github.com/ACE-Music/ACE-Music-V1-Flash) for songs and instrumentals or [Stable Audio 3](https://github.com/Stability-AI/stable-audio-3) for sound effects.
 
-In **Speech**, save reference voices, direct dialogues and export 44.1 kHz mono speech. In **[Music](#music)**, compose songs with your own or locally generated lyrics, or make instrumentals and export 48 kHz stereo WAV. Open **[Studio](#studio)** in the top bar to mix these recordings on a shared timeline. Track CPU, RAM, GPU and VRAM use during generation.
+In **Speech**, save reference voices, direct dialogues and export 44.1 kHz mono speech. In **[Music](#music)**, compose songs with your own or locally generated lyrics, or make instrumentals and export 48 kHz stereo WAV. Use **[Sound effects](#sound-effects)** for ambience and individual sounds. Open **[Studio](#studio)** in the top bar to mix these recordings on a shared timeline. Track CPU, RAM, GPU and VRAM use during generation.
 
 ## Windows 11 x64
 
@@ -105,7 +105,7 @@ Allow extra space for the separate runtime. Models go in `models/ace/` and progr
 - Describe the style, instruments and mood. Set a duration. Tempo (BPM) and seed are optional. The browser stores your draft locally.
 - Choose **My lyrics**, **Auto lyrics** or **Instrumental**. Auto lyrics requires ACE-Step 1.5 Turbo. Include the theme and singing language in your description. When using Flash or YuE2, NeuStimme unloads ACE-Step after writing. Use **Reuse text and settings** in history to edit the finished lyrics.
 - For **Separate tracks**, install HTDemucs under **Models** (about 95 MB including audio.cpp). **Singing voice** also requires SoulX-Singer SVC (another 1.59 GB). Both tools use the CPU. Choose your own saved voice or a recording you have permission to use.
-- Speech and music share a queue. NeuStimme releases the previous model's GPU memory when switching between speech and music jobs. History saves the mix as a 48 kHz, 24-bit stereo WAV. With track separation, download vocals, drums, bass and other instruments as individual WAV files. Voice conversion also keeps the original mix and the converted vocal track.
+- Speech, music and sound effects share a queue. NeuStimme releases the previous model's GPU memory when switching between them. History saves the song as a 48 kHz, 24-bit stereo WAV. With track separation, download vocals, drums, bass and other instruments as individual WAV files. Voice conversion also keeps the original mix and the converted vocal track.
 
 ### Music modes
 
@@ -123,11 +123,29 @@ To compare modes, install **Flash · Auto** and leave the GPU free during the te
 
 Review the [Flash Community License](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE) and the terms for [ACE-Step](https://huggingface.co/ACE-Music/Ace-Step1.5), [YuE2](https://huggingface.co/m-a-p/YuE2-3B) and [additional models](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/v0.4.3/docs/catalog/models.md).
 
+## Sound effects
+
+Open **Effects → Models** and install a Stable Audio 3 model. Effects run locally without ACE Music. **Small SFX** specializes in sound effects. Start with **Q8** for the smallest download or try **F16** on a GPU with 8 GB of VRAM. With more VRAM, you can also try **Medium**, a larger general audio model. Actual memory use depends on clip length, driver and other applications.
+
+| Model | Download | Estimated VRAM |
+| --- | ---: | ---: |
+| Small SFX · Q8 | 1.68 GB | 4 GiB |
+| Small SFX · F16 | 2.36 GB | 6 GiB |
+| Medium · Q8 | 3.58 GB | 10 GiB |
+| Medium · F16 | 5.83 GB | 12 GiB |
+
+The optional installer downloads [audio.cpp](https://github.com/0xShug0/audio.cpp) to `runtime/sfx/` and the selected [GGUF model](https://huggingface.co/audio-cpp/audio.cpp-gguf) to `models/sfx/`. You can pause and resume downloads. NeuStimme checks the SHA-256 hashes before use. Review the [Stable Audio license](https://stability.ai/license) and [Gemma terms](https://ai.google.dev/gemma/terms) for the text encoder.
+
+1. Edit one of the six English presets or describe a sound, its surroundings and how close it is. Try `Slow footsteps on wet gravel, close to the microphone, light rain in the distance.`
+2. Choose 1–120 seconds and **Fast** (4 steps), **Balanced** (8) or **Detailed** (16). Leave the seed blank for a new variation or set a number to compare settings. For continuous sounds such as rainfall, enable **Create a loop** to crossfade the end into the beginning.
+3. Automatic device selection uses a dedicated Vulkan GPU with enough free memory and can fall back to the CPU. You can also choose Vulkan or CPU directly on Windows x64 and Linux x86-64.
+4. Generate the effect. In **History**, download a 44.1 kHz, 16-bit stereo WAV or choose **Add to Studio**. The **Sound effects** track keeps ambience separate from narration so it does not trigger music ducking.
+
 ## Studio
 
 Studio runs locally in your browser on Windows and Linux. Mix up to 120 clips across 12 tracks on a timeline of up to 30 minutes.
 
-1. In **History**, choose **Add to Studio** on a speech recording, dialogue or song. Drag more clips or individual stems from **Recordings** onto a track or use **+** to append them.
+1. In **History**, choose **Add to Studio** on a speech recording, dialogue, song or sound effect. Drag more clips or individual stems from **Recordings** onto a track or use **+** to append them.
 2. Drag a clip to move it or its edges to trim it. Click the ruler and press **S** to split the selected clip. For a crossfade, overlap two clips and fade the first out and the second in.
 3. Place narration on a **Speech** track and background music on a **Music** track. **Lower music during speech** is on by default. Click a track name to adjust its type, tone or stereo balance.
 4. Name the project and press **Ctrl+S** before closing the tab. Use **Projects** to reopen it or save a copy.

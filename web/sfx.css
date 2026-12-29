@@ -1,0 +1,72 @@
+/* Four workspaces share one switch. Keep all four reachable on narrow displays. */
+.bar .model{font-size:12px}
+.bar .studioSwitch{flex:none}
+@media(min-width:1041px){
+  .bar{gap:10px}
+  .bar nav{gap:12px}
+  .studioSwitch button{padding-inline:8px}
+  .bar #status{padding-left:12px}
+}
+@media(min-width:761px) and (max-width:1180px){
+  .bar #status{display:none}
+  .bar nav svg{display:none}
+  .bar,.bar nav{gap:10px}
+  .bar nav{margin-left:0}
+}
+@media(min-width:761px) and (max-width:945px){
+  .studioSwitch svg{display:none}
+  .bar .logo{font-size:18px}
+  .bar .logo svg{width:28px;height:28px}
+  .bar .studioSwitch button{padding-inline:7px}
+}
+@media(max-width:680px){
+  .bar .studioSwitch{order:2;width:100%;margin-bottom:10px}
+  .studioSwitch button{flex:1}
+}
+@media(max-width:455px){
+  .bar .studioSwitch svg{display:none}
+  .bar .studioSwitch button{font-size:12px;padding:7px 3px}
+}
+
+#sfxName{font-size:17px;font-weight:550;border:none;border-bottom:1px solid var(--edge);background:transparent;padding:7px 0 11px;border-radius:0}
+#sfxPrompt{font-size:16px;line-height:1.55;min-height:110px;flex:auto}
+#sfxPrompt+.meta{margin-top:-6px}
+#sfxCount{font:12px var(--mono);color:var(--dim)}
+#sfxPresets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:9px 0 6px}
+#sfxPresets button{border:1px solid var(--edge);background:var(--field);justify-content:flex-start;padding:11px 14px;white-space:normal;text-align:left;font-size:13px}
+#sfxPresets button:hover{background:var(--soft)}
+#sfxPresets button[aria-pressed=true]{background:var(--accentbg);border-color:var(--accent)}
+#sfxPresets svg{width:20px;height:20px;color:var(--blue)}
+#sfxPresets [data-preset=fire] svg,#sfxPresets [data-preset=door] svg{color:var(--gold)}
+#sfxPresets [data-preset=thunder] svg,#sfxPresets [data-preset=steps] svg{color:var(--purple)}
+#makeSfx{margin-left:auto}
+#repeatSfx[aria-pressed=true]{background:var(--accentbg);color:var(--accent)}
+#sfx .controls{justify-content:space-between;gap:17px}
+#sfx .controls .row{flex-wrap:wrap}
+#sfxModel{width:100%;justify-content:space-between;font-size:14px;background:var(--field);padding:11px}
+#sfxModel strong{flex:auto;text-align:left;color:var(--accent)}
+#sfx .controls .meta{margin-top:5px;font-size:12px}
+#sfx .modeChoices button{font-size:13px}
+#sfx .controls input[type=number],#sfx .controls select{height:40px;padding:7px 10px;margin-top:6px;font-size:14px;appearance:auto}
+#sfx .toggle{cursor:pointer}
+#sfx .toggle input{margin:0}
+#sfxCatalog{width:min(565px,94%)}
+#sfxVariants{display:grid;gap:7px;margin:12px 0 18px}
+#sfxVariants .meta{margin-top:2px}
+#sfxProgress{color:var(--accent)}
+#sfxProgressBar{width:100%;height:8px}
+#sfxCatalog .link{margin-top:8px;justify-content:flex-start}
+@media(max-width:970px){
+  #sfxPresets{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #sfx .modeChoices button{font-size:12px}
+}
+@media(max-width:760px){
+  #sfx .composer{display:contents}
+  #sfx .actions{order:2}
+  #sfxError{order:3;margin:0}
+}
+@media(max-width:480px){
+  #makeSfx{width:100%}
+  #sfxPresets button{padding:10px 8px;gap:7px}
+  #sfxVariants .variant{flex-wrap:wrap}
+}

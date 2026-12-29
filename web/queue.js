@@ -32,8 +32,8 @@ function drawQueue() {
       box.append(row);
     }
     const running = item.status==="running";
-    const song = item.playback==="music";
-    const voiceTitle = song ? item.name || t("Music") :
+    const song = item.playback==="music", effect = item.playback==="sfx";
+    const voiceTitle = effect ? item.name || t("Sound effects") : song ? item.name || t("Music") :
       state.voices.find(v=>v.id===item.voice_id)?.name || t("Random voice");
     row.classList.toggle("running",running);
     row.querySelector("strong").textContent = voiceTitle;
@@ -42,8 +42,8 @@ function drawQueue() {
     const part = running && item.total>1 ? t("Part ")+item.part+"/"+item.total : "";
     const elapsed = running && duration(Math.max(0,(Date.now()-item.started*1000)/1000));
     row.querySelector(".meta").textContent = [
-      song ? musicUI.modelName(item.model) : playbackNames[item.playback],
-      running ? (song ? musicUI.stage(item) : modeNames[item.mode] || t("Processing")) : t("Queued"),
+      effect ? sfxUI.modelName(item.model) : song ? musicUI.modelName(item.model) : playbackNames[item.playback],
+      running ? (effect ? sfxUI.stage(item) : song ? musicUI.stage(item) : modeNames[item.mode] || t("Processing")) : t("Queued"),
       part, elapsed
     ].filter(Boolean).join(" · ");
   }
@@ -108,7 +108,7 @@ async function pollQueue() {
 }
 
 async function enqueueJob(payload) {
-  if (previewOnly || (!state.ready && payload.kind!=="music")) throw new Error(t("Not ready"));
+  if (previewOnly || (!state.ready && !["music","sfx"].includes(payload.kind))) throw new Error(t("Not ready"));
   const id = jobKey();
   const previewNow = payload.playback==="live" && !generating && !state.busy;
   if (previewNow) {

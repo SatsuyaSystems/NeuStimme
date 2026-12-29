@@ -4,7 +4,7 @@ const mixUI = (() => {
   const panel=$("mix"), scroll=$("mixScroll"), grid=$("mixGrid"), ruler=$("mixRuler");
   const rows=$("mixRows"), name=$("mixName"), files=$("mixFiles"), output=$("mixOutput");
   const template=id=>$(id).content.firstElementChild.cloneNode(true);
-  const title={speech:"Speech",music:"Music",other:"Other audio"};
+  const title={speech:"Speech",music:"Music",other:"Sound effects"};
   const icon={speech:"mic",music:"music",other:"voice"};
   const time=s=>duration(s)+"."+String(Math.floor(100*s+1e-5)%100).padStart(2,"0");
   const round=s=>Math.round(s*1000)/1000;
@@ -190,13 +190,13 @@ const mixUI = (() => {
     lastLibrary=signature;
     sources.clear();
     for(const item of state.clips) {
-      const song=item.mode==="music";
-      const kind=song?"music":"speech";
+      const song=item.mode==="music", effect=item.mode==="sfx";
+      const kind=song?"music":effect?"other":"speech";
       const text=item.text.replace(/\s+/g," ").trim();
-      const name=item.name || text || (song?musicUI.title(item):voiceName(item));
-      const tag=song?musicUI.title(item):item.mode==="dialog"?t("Dialogue"):voiceName(item);
+      const name=effect?sfxUI.title(item):item.name || text || (song?musicUI.title(item):voiceName(item));
+      const tag=kind==="speech"?(item.mode==="dialog"?t("Dialogue"):voiceName(item)):t(title[kind]);
       const add=(key,name,detail)=>sources.set(key,{key,name,kind,detail,text,seconds:item.seconds});
-      add(item.id,name,song?t("Music"):tag);
+      add(item.id,name,tag);
       for(const stem of item.tracks||[]) {
         const part=musicUI.trackNames[stem];
         if(part) add(item.id+"."+stem,t(part)+" · "+name,t("Isolated track"));
@@ -240,7 +240,7 @@ const mixUI = (() => {
     }
     $("mixCount").textContent=list.childElementCount;
     $("mixEmpty").hidden=!!list.childElementCount;
-    $("mixEmpty").textContent=sources.size?t("No matching recordings."):t("Generate speech or music to get started.");
+    $("mixEmpty").textContent=sources.size?t("No matching recordings."):t("Generate speech, music or sound effects to get started.");
     $("mixBin").replaceChildren(list);
     syncListen();
   }
@@ -255,14 +255,22 @@ const mixUI = (() => {
     const item=sources.get(key);
     if(!item) return;
     if(all().length>=120) return error("A project can contain up to 120 clips.");
-    tr ??= project.tracks.find(line=>line.kind===item.kind) || project.tracks[0];
+    tr ??= project.tracks.find(line=>line.kind===item.kind);
+    // Effects must not trigger ducking when an older project lacks a neutral track.
+    const addTrack=!tr && item.kind==="other";
+    if(addTrack && project.tracks.length>=12)
+      return error("All 12 tracks are in use. Drag the sound effect onto an existing track.");
+    tr ??= addTrack?newTrack("other"):project.tracks[0];
     start ??= tr.clips.reduce((end,c)=>Math.max(end,c.start+c.length),0);
     const length=round(buffers.get(key)?.duration || item.seconds);
     start=round(start);
     if(length<minClip || round(start+length)>maxTime) return error("The timeline can be up to 30 minutes long.");
     error();
     selected={source:key,start,offset:0,length,fadeIn:0,fadeOut:0};
-    edit(()=>tr.clips.push(selected));
+    edit(()=>{
+      if(addTrack) project.tracks.push(tr);
+      tr.clips.push(selected);
+    });
     reveal();
   }
 

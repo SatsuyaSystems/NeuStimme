@@ -131,6 +131,10 @@ function voiceInfo() {
     : t("The voice changes with each generation.");
 }
 function deviceInfo() {
+  if(!$("sfx").hidden) {
+    $("device").textContent=$("sfxDevice").selectedOptions[0].textContent;
+    return;
+  }
   const gpu = state.device || "";
   const music = !$("music").hidden;
   const available = state.free_mb != null ? memory.format(state.free_mb/1024) + t(" GiB VRAM free") : "";
@@ -138,18 +142,19 @@ function deviceInfo() {
     : [gpu.replace(/^NVIDIA (GeForce )?/,"").replace(/ Laptop GPU$/," Laptop"),available].filter(Boolean).join(" · ");
 }
 function openWorkspace(id) {
-  const music = id==="music", mix = id==="mix";
+  const music = id==="music", mix = id==="mix", effect=id==="sfx";
   if(mix || !$("mix").hidden) stopAudio();
-  for (const panel of ["studio","music","dialogEditor","mix"]) $(panel).hidden=panel!==id;
+  for (const panel of ["studio","music","dialogEditor","mix","sfx"]) $(panel).hidden=panel!==id;
   if (!mix) $(id).append($("player"));
   $("openStudio").setAttribute("aria-pressed",String(id==="studio"));
   $("openDialog").setAttribute("aria-pressed",String(id==="dialogEditor"));
-  $("openSpeech").setAttribute("aria-pressed",String(!music && !mix));
+  $("openSpeech").setAttribute("aria-pressed",String(!music && !mix && !effect));
   $("openMusic").setAttribute("aria-pressed",String(music));
   $("openMix").setAttribute("aria-pressed",String(mix));
-  $("speechBadge").hidden=music || mix;
+  $("openSfx").setAttribute("aria-pressed",String(effect));
+  $("speechBadge").hidden=music || mix || effect;
   $("musicBadge").hidden=!music;
-  $("audioFormat").textContent=music?t("48 kHz · 24-bit · Stereo"):t("44.1 kHz · 16-bit · Mono");
+  $("audioFormat").textContent=music?t("48 kHz · 24-bit · Stereo"):effect?t("44.1 kHz · 16-bit · Stereo"):t("44.1 kHz · 16-bit · Mono");
   try {sessionStorage.setItem("neustimme.workspace",id)} catch {}
   document.dispatchEvent(new Event("workspace"));
   showState();
@@ -158,6 +163,7 @@ $("openStudio").onclick=()=>openWorkspace("studio");
 $("openDialog").onclick=()=>openWorkspace("dialogEditor");
 $("openMusic").onclick=()=>openWorkspace("music");
 $("openMix").onclick=()=>openWorkspace("mix");
+$("openSfx").onclick=()=>openWorkspace("sfx");
 $("openSpeech").onclick=()=>openWorkspace("studio");
 
 function showState() {
@@ -180,6 +186,7 @@ function showState() {
   }
   deviceInfo();
   if (!$("music").hidden) musicUI.update();
+  if (!$("sfx").hidden) sfxUI.update();
   mixUI.updateAccess();
 }
 function choose(id) {
@@ -210,12 +217,12 @@ function card(item, isVoice) {
       input.focus();
     };
   } else {
-    const isDialog = item.mode==="dialog", song=item.mode==="music";
+    const isDialog = item.mode==="dialog", song=item.mode==="music", effect=item.mode==="sfx";
     restore.hidden = isDialog;
-    title.textContent = song ? musicUI.title(item) : isDialog ? item.name : [voiceName(item), moods[item.emotion] || "Neutral"].join(" · ");
+    title.textContent = effect ? sfxUI.title(item) : song ? musicUI.title(item) : isDialog ? item.name : [voiceName(item), moods[item.emotion] || "Neutral"].join(" · ");
     const stamp = new Date(item.created);
     const sub = document.createElement("span");
-    const info = song ? musicUI.info(item) : isDialog ? [t("Dialogue")] : [item.model||"Q4_K_M",playbackNames[item.playback]||"Standard",modeNames[item.mode]];
+    const info = effect ? sfxUI.info(item) : song ? musicUI.info(item) : isDialog ? [t("Dialogue")] : [item.model||"Q4_K_M",playbackNames[item.playback]||"Standard",modeNames[item.mode]];
     sub.textContent = [...info,length, Number.isNaN(stamp.getTime()) ? "" : dates.format(stamp)]
       .filter(Boolean).join(" · ");
     title.append(sub);
@@ -230,6 +237,7 @@ function card(item, isVoice) {
       window.scrollTo(0,0);
     };
     restore.onclick = () => {
+      if(effect) return sfxUI.restore(item);
       if(song) return musicUI.restore(item);
       if (input.value.trim() && input.value !== item.text && !window.confirm(t("Replace the current text?"))) return;
       openWorkspace("studio");
@@ -380,7 +388,7 @@ $("studio").onsubmit = async event => {
 async function startStudio() {
   try {
     const workspace=sessionStorage.getItem("neustimme.workspace");
-    if (["music","dialogEditor","mix"].includes(workspace)) openWorkspace(workspace);
+    if (["music","dialogEditor","mix","sfx"].includes(workspace)) openWorkspace(workspace);
   } catch {}
   await Promise.all([refresh(),checkAccess()]);
 }

@@ -29,6 +29,8 @@ sys.path.insert(0, str(ROOT))
 import music
 import music_setup
 import music_tools
+import sfx
+import sfx_setup
 import mix_encode
 import mix_projects
 
@@ -86,14 +88,17 @@ def required(fields, key, limit, label):
     value.encode('utf-8')
     return value.strip()
 
-def gpu():
+def gpu_info():
     try:
-        row = sp.check_output(['nvidia-smi','-i','0','--query-gpu=name,memory.free',
+        row = sp.check_output(['nvidia-smi','-i','0','--query-gpu=name,memory.free,memory.total',
                                '--format=csv,noheader,nounits'], text=True, timeout=4, stderr=sp.DEVNULL)
-        name, free = row.strip().rsplit(',', 1)
-        return name, int(free)
+        name, free, total = row.strip().rsplit(',', 2)
+        return name, int(free), int(total)
     except (OSError, ValueError, sp.SubprocessError):
-        return 'CPU', None
+        return 'CPU', None, None
+
+def gpu():
+    return gpu_info()[:2]
 
 # The monitor samples the whole computer once a second while a tab is visible.
 # Concurrent tabs share the same sample and the same CPU time baseline.
@@ -971,8 +976,8 @@ def job_state(key):
         return dict(id=key,status='done',result=json.loads(record.read_text(encoding='utf-8')))
 
 def job_summary(task):
-    if task['playback']=='music':
-        return dict(id=task['task_id'], mode='music', playback='music', model=task['model'],
+    if task['playback'] in ('music','sfx'):
+        return dict(id=task['task_id'], mode=task['playback'], playback=task['playback'], model=task['model'],
                     name=task['opts']['name'], text=task['text'][:100], voice_id=task['key'])
     return dict(id=task['task_id'], total=len(task['parts']), mode=task['mode'],
                 voice_id=task['key'], model=task['model'], text=task['text'][:100],
@@ -1021,6 +1026,12 @@ def process_queue():
 
 def generate(fields, job_id=None):
     if not isinstance(fields,dict): raise Problem('Invalid input.')
+    if fields.get('kind')=='sfx' and job_id:
+        text = required(fields,'text',600,'Description')
+        try: opts = sfx.options(fields)
+        except ValueError as exc: raise Problem(str(exc)) from exc
+        return enqueue(dict(task_id=job_id,opts=opts,model=fields.get('model','small-q8'),
+                            key='',text=text,playback='sfx'), job_id)
     if fields.get('kind')=='music' and job_id:
         text = required(fields,'text',4096,'Description')
         try: opts = music.options(fields)
@@ -1049,7 +1060,9 @@ def enqueue(task, job_id):
         # A retry after a lost HTTP response must not start a second render.
         if job_id and (job_id in FINISHED or job_id in PENDING or CURRENT.get('id')==job_id):
             return job_state(job_id)
-        if task['playback']=='music':
+        if task['playback']=='sfx':
+            if not sfx_setup.installed(model): raise Problem('Install the sound effect model first.',409)
+        elif task['playback']=='music':
             if (music_setup.state()['setup'] or {}).get('status')=='installing':
                 raise Problem('Music setup is already running.',409)
             if not music_setup.installed(model): raise Problem('Install this music model first.',409)
@@ -1083,11 +1096,13 @@ def background(**task):
     except Problem as e:
         logging.warning('Auftrag beendet (Status %d)',e.status)
 
-def render_music(text, opts, key, model):
+def render_audio(text, opts, key, model, playback):
     def progress(stage, percent=None):
         with WRITE: CURRENT.update(stage=stage, percent=percent)
 
     RESIDENT.stop()
+    if playback=='sfx':
+        music.RESIDENT.stop()
     voice, name = None, ''
     if key:
         voice = VOICES/(key+'.wav')
@@ -1095,21 +1110,24 @@ def render_music(text, opts, key, model):
     with tempfile.TemporaryDirectory(dir=DATA) as d:
         folder = Path(d)
         try:
-            details = music.render(folder,model,text,opts,voice,CANCEL,progress)
-        except music.MusicError as exc:
+            if playback=='sfx':
+                details = sfx.render(folder,model,text,opts,CANCEL,progress)
+            else:
+                details = music.render(folder,model,text,opts,voice,CANCEL,progress)
+        except (music.MusicError, sfx.SfxError) as exc:
             check_cancelled()
             raise Problem(str(exc),502) from exc
         with WRITE:
             check_cancelled()
-            return save(CLIPS,folder/'result.wav',mode='music',playback='music',text=text,model=model,
+            return save(CLIPS,folder/'result.wav',mode=playback,playback=playback,text=text,model=model,
                         name=opts['name'],settings=opts,voice=name,voice_id=key,**details)
 
 def run_job(task_id,opts,key,text,model,playback,parts=None,mode=None,emotion=None):
     outcome=dict(id=task_id,status='failed',error='Local error. Check disk space and the service.')
     try:
         check_cancelled()
-        if playback=='music':
-            result = render_music(text,opts,key,model)
+        if playback in ('music','sfx'):
+            result = render_audio(text,opts,key,model,playback)
             outcome=dict(id=task_id,status='done',clip=result['id'])
             return result
         music.RESIDENT.stop()
@@ -1211,7 +1229,7 @@ def join_dialog(fields):
                 with WRITE:
                     try:
                         record = json.loads((CLIPS/(key+'.json')).read_text(encoding='utf-8'))
-                        if record.get('mode') in ('dialog','music'): raise Problem('Invalid input.')
+                        if record.get('mode') in ('dialog','music','sfx'): raise Problem('Invalid input.')
                         audio = wave.open(str(CLIPS/(key+'.wav')),'rb')
                     except FileNotFoundError:
                         raise Problem('A line is missing. Generate it again before exporting.',404)
@@ -1227,6 +1245,8 @@ def join_dialog(fields):
                     seconds=seconds,voice_id='',voice='',emotion='')
 
 STATIC = {
+    '/sfx.js': ('sfx.js','text/javascript; charset=utf-8'),
+    '/sfx.css': ('sfx.css','text/css; charset=utf-8'),
     '/mix.js': ('mix.js','text/javascript; charset=utf-8'),
     '/mix-audio.js': ('mix-audio.js','text/javascript; charset=utf-8'),
     '/mix.css': ('mix.css','text/css; charset=utf-8'),
@@ -1412,6 +1432,7 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/favicon.ico': return self.send(204,b'','image/x-icon')
             if p=='/api/models': return self.json(model_state())
             if p=='/api/music': return self.json(music.state())
+            if p=='/api/sfx': return self.json(sfx.state())
             if p=='/api/monitor': return self.stream()
             match=re.fullmatch(r'/api/live/('+ID+r')',p)
             if match: return self.live_audio(match.group(1))
@@ -1422,8 +1443,8 @@ class Handler(BaseHTTPRequestHandler):
                 with WRITE: job = CURRENT.copy()
                 return self.json(job)
             if p=='/api/state':
-                device, free = gpu()
-                return self.json(dict(device=device,free_mb=free,engine=RESIDENT.status(),cpu_only=CPU_ONLY,busy=LOCK.locked(),ready=ready() and any(installed(k) for k in MODELS),**model_state(),
+                device, free, total = gpu_info()
+                return self.json(dict(device=device,free_mb=free,total_mb=total,sfx=sfx.state(),engine=RESIDENT.status(),cpu_only=CPU_ONLY,busy=LOCK.locked(),ready=ready() and any(installed(k) for k in MODELS),**model_state(),
                                       queue=queue_state(),voices=entries(VOICES),clips=entries(CLIPS),music=music.state()))
             match = re.fullmatch(r'/audio/(voices|clips)/('+ID+r')\.wav',p)
             if match: return self.audio(*match.groups(),url.query=='download=1')
@@ -1437,6 +1458,16 @@ class Handler(BaseHTTPRequestHandler):
             mime = self.headers.get_content_type()
             match = re.fullmatch(r'/api/mix/(mp3|flac)',p)
             if match and mime=='audio/wav': return self.encode_mix(match[1])
+            if p=='/api/sfx' and mime=='application/json':
+                fields=json.loads(self.body(256))
+                if fields=={'action':'pause'}:
+                    sfx_setup.stop()
+                elif isinstance(fields,dict) and fields.get('action')=='install':
+                    try: sfx_setup.start(fields.get('id'))
+                    except ValueError as exc: raise Problem(str(exc)) from exc
+                    except RuntimeError as exc: raise Problem(str(exc),409) from exc
+                else: raise Problem('Invalid input.')
+                return self.json(sfx.state(),202)
             if p=='/api/music' and mime=='application/json':
                 fields=json.loads(self.body(256))
                 if not isinstance(fields,dict): raise Problem('Invalid input.')
@@ -1536,8 +1567,9 @@ if __name__=='__main__':
             with WRITE:
                 PENDING.clear()
                 CANCEL.set()
-                running_music = CURRENT.get('playback')=='music'
+                running_audio = CURRENT.get('playback') in ('music','sfx')
+            sfx_setup.stop()
             music_setup.stop()
-            if running_music and LOCK.acquire(timeout=8): LOCK.release()
+            if running_audio and LOCK.acquire(timeout=8): LOCK.release()
             music.RESIDENT.stop()
             RESIDENT.stop()

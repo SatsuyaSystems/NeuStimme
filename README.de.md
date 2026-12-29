@@ -2,9 +2,9 @@
 
 [English · Installation guide](README.md) · [Windows-Test](https://github.com/SatsuyaSystems/NeuStimme/actions/workflows/windows.yml)
 
-**Built with Fish Audio** · Lokales Sprach- und Musikstudio für Windows x64 und Linux x86-64. Für Sprache nutzt NeuStimme [s2.cpp](https://github.com/rodrigomatta/s2.cpp) und [Fish Audio S2 Pro Q4_K_M](https://huggingface.co/rodrigomt/s2-pro-gguf). Songs und Instrumentals erzeugst du optional mit [ACE Music](https://github.com/ACE-Music/ACE-Music-V1-Flash).
+**Built with Fish Audio** · Lokales Studio für Sprache, Musik und Soundeffekte unter Windows x64 und Linux x86-64. Für Sprache nutzt NeuStimme [s2.cpp](https://github.com/rodrigomatta/s2.cpp) und [Fish Audio S2 Pro Q4_K_M](https://huggingface.co/rodrigomt/s2-pro-gguf). Optional erzeugst du Songs und Instrumentals mit [ACE Music](https://github.com/ACE-Music/ACE-Music-V1-Flash) und Geräusche mit [Stable Audio 3](https://github.com/Stability-AI/stable-audio-3).
 
-Unter **Sprache** kannst du Stimmen speichern, Dialoge vertonen und Sprache als Mono-WAV mit 44,1 kHz exportieren. Unter **[Musik](#musik)** erstellst du Songs mit eigenen Texten, KI-Texten oder rein instrumental und exportierst sie in Stereo mit 48 kHz. Öffne oben **[Studio](#studio)**, um diese Aufnahmen auf einer gemeinsamen Zeitleiste zu mischen. Die Live-Anzeige zeigt CPU, RAM, GPU und VRAM des Rechners.
+Unter **Sprache** kannst du Stimmen speichern, Dialoge vertonen und Sprache als Mono-WAV mit 44,1 kHz exportieren. Unter **[Musik](#musik)** erstellst du Songs mit eigenen Texten, KI-Texten oder rein instrumental und exportierst sie in Stereo mit 48 kHz. Unter **[Soundeffekte](#soundeffekte)** erstellst du einzelne Geräusche und Klangkulissen. Öffne oben **[Studio](#studio)**, um diese Aufnahmen auf einer gemeinsamen Zeitleiste zu mischen. Die Live-Anzeige zeigt CPU, RAM, GPU und VRAM des Rechners.
 
 ## Windows 11 x64
 
@@ -105,7 +105,7 @@ Plane zusätzlichen Platz für die separate Laufzeitumgebung ein. Die Modelle li
 - Beschreibe Stil, Instrumente und Stimmung. Lege die Dauer fest. Tempo (BPM) und Seed sind optional. Der Browser speichert den Entwurf lokal.
 - Wähle **Eigener Text**, **KI-Text** oder **Instrumental**. Für KI-Text benötigst du ACE-Step 1.5 Turbo. Nenne in der Beschreibung auch das Thema und die Gesangssprache. Bei Flash oder YuE2 entlädt NeuStimme ACE-Step nach dem Schreiben. Über „Text und Einstellungen übernehmen“ im Verlauf kannst du den fertigen Songtext bearbeiten.
 - Für **Spuren trennen** installiere unter **Modelle** HTDemucs (mit audio.cpp rund 95 MB). Für **Gesangsstimme** brauchst du zusätzlich SoulX-Singer SVC (1,59 GB). Beide arbeiten auf der CPU. Wähle eine gespeicherte eigene Stimme oder eine Aufnahme mit Erlaubnis.
-- Sprache und Musik teilen sich eine Warteschlange. NeuStimme gibt vor dem Wechsel zwischen Musik und Sprache den Grafikspeicher des bisherigen Modells frei. Im Verlauf findest du den Mix als Stereo-WAV mit 48 kHz und 24 Bit. Bei Spurtrennung kannst du Gesang, Schlagzeug, Bass und übrige Instrumente einzeln herunterladen. Bei Stimmwandlung bleiben auch Originalmix und gewandelte Gesangsspur verfügbar.
+- Sprache, Musik und Soundeffekte teilen sich eine Warteschlange. Beim Wechsel gibt NeuStimme den Grafikspeicher des bisherigen Modells frei. Im Verlauf findest du den Song als Stereo-WAV mit 48 kHz und 24 Bit. Bei Spurtrennung kannst du Gesang, Schlagzeug, Bass und übrige Instrumente einzeln herunterladen. Bei Stimmwandlung bleiben auch Originalmix und gewandelte Gesangsspur verfügbar.
 
 ### Musikmodi
 
@@ -123,11 +123,29 @@ Für einen eigenen Vergleich installiere **Flash · Auto** und lasse die GPU wä
 
 Beachte die [Flash Community License](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE) und die jeweiligen Bedingungen für [ACE-Step](https://huggingface.co/ACE-Music/Ace-Step1.5), [YuE2](https://huggingface.co/m-a-p/YuE2-3B) und die [Zusatzmodelle](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/v0.4.3/docs/catalog/models.md).
 
+## Soundeffekte
+
+Öffne **Effekte → Modelle** und installiere ein Modell von Stable Audio 3. Die Effekte erzeugst du lokal und unabhängig von ACE Music. **Small SFX** ist auf Geräusche spezialisiert. **Q8** hat den kleinsten Download. Bei 8 GB VRAM kannst du auch **F16** ausprobieren. Mit mehr Grafikspeicher kommt auch **Medium** infrage, ein größeres Modell für verschiedene Arten von Audio. Der tatsächliche Speicherbedarf hängt von Dauer, Treiber und anderen Programmen ab.
+
+| Modell | Download | Geschätzter VRAM |
+| --- | ---: | ---: |
+| Small SFX · Q8 | 1,68 GB | 4 GiB |
+| Small SFX · F16 | 2,36 GB | 6 GiB |
+| Medium · Q8 | 3,58 GB | 10 GiB |
+| Medium · F16 | 5,83 GB | 12 GiB |
+
+Die optionale Installation lädt [audio.cpp](https://github.com/0xShug0/audio.cpp) nach `runtime/sfx/` und das ausgewählte [GGUF-Modell](https://huggingface.co/audio-cpp/audio.cpp-gguf) nach `models/sfx/`. Du kannst Downloads pausieren und fortsetzen. NeuStimme prüft vor der Freigabe die SHA-256-Prüfsummen. Beachte die [Stable-Audio-Lizenz](https://stability.ai/license) und die [Gemma-Nutzungsbedingungen](https://ai.google.dev/gemma/terms) für den Textencoder.
+
+1. Passe eine der sechs englischen Vorlagen an oder beschreibe ein Geräusch, seine Umgebung und die Entfernung. Probiere etwa `Slow footsteps on wet gravel, close to the microphone, light rain in the distance.`
+2. Wähle 1–120 Sekunden und 4, 8 oder 16 Schritte. Starte mit **Mittel** (8 Schritte). Lass den Seed für eine neue Variante leer oder gib zum Vergleichen eine feste Zahl ein. Bei gleichmäßigen Geräuschen wie Regen kannst du die Loop-Option aktivieren, um das Ende in den Anfang zu überblenden.
+3. Die Automatik nutzt eine dedizierte Vulkan-GPU mit genügend freiem Grafikspeicher und kann auf die CPU ausweichen. Unter Windows x64 und Linux x86-64 kannst du auch gezielt Vulkan oder CPU wählen.
+4. Erzeuge den Effekt. Im **Verlauf** kannst du ihn als Stereo-WAV mit 44,1 kHz und 16 Bit herunterladen oder **Zum Studio hinzufügen** wählen. Auf der Spur **Soundeffekte** lösen Hintergrundgeräusche keine automatische Musikabsenkung aus.
+
 ## Studio
 
 Das Studio läuft unter Windows und Linux lokal im Browser. Pro Projekt kannst du bis zu 12 Spuren und 120 Clips auf einer bis zu 30 Minuten langen Zeitleiste mischen.
 
-1. Wähle im **Verlauf** bei einer Sprachaufnahme, einem Dialog oder einem Song **Zum Studio hinzufügen**. Ziehe weitere Clips oder einzelne Songspuren aus **Aufnahmen** auf die Zeitleiste oder hänge sie mit **+** an.
+1. Wähle im **Verlauf** bei einer Sprachaufnahme, einem Dialog, einem Song oder einem Soundeffekt **Zum Studio hinzufügen**. Ziehe weitere Clips oder einzelne Songspuren aus **Aufnahmen** auf die Zeitleiste oder hänge sie mit **+** an.
 2. Ziehe einen Clip zum Verschieben oder seine Ränder zum Kürzen. Klicke auf die Zeitskala und drücke **S**, um den ausgewählten Clip dort zu teilen. Für eine Überblendung lass zwei Clips überlappen, blende den ersten aus und den zweiten ein.
 3. Lege den gesprochenen Text auf eine Spur vom Typ **Sprache** und die Hintergrundmusik auf eine Spur vom Typ **Musik**. **Musik bei Sprache absenken** ist voreingestellt. Klicke auf den Spurnamen, um Typ, Klang oder Stereobalance zu ändern.
 4. Gib dem Projekt einen Namen und drücke **Strg+S**, bevor du den Tab schließt. Unter **Projekte** kannst du es wieder öffnen oder eine Kopie speichern.

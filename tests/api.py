@@ -90,6 +90,21 @@ for invalid in ({"model":"acemusic-api"}, {"model":"yue2","settings":{"duration"
     call("POST","/api/jobs",json.dumps(body).encode(),"application/json",reject=True)
 call("GET","/audio/clips/"+uuid.uuid4().hex+".unknown.wav",reject=True)
 
+effects = call("GET", "/api/sfx")
+assert isinstance(state["total_mb"], (int, type(None)))
+assert effects["profiles"] == state["sfx"]["profiles"]
+assert [item["id"] for item in effects["profiles"]] == ["small-q8", "small-f16", "medium-q8", "medium-f16"]
+assert all(item["size"] > 0 and item["target_gib"] > 0 and isinstance(item["installed"], bool)
+           for item in effects["profiles"])
+for action in ({"action":"install", "id":"../model"}, {"action":"download"}, {"action":"pause", "id":"x"}, []):
+    call("POST", "/api/sfx", json.dumps(action).encode(), "application/json", status=400)
+call("POST", "/api/sfx", b'{"action":"pause"}', "application/json", token=False, status=403)
+call("POST", "/api/sfx", b'{}', "application/json", source="https://fremd.invalid", status=403)
+for invalid in ({"model":"../test"}, {"voice":uuid.uuid4().hex}, {"settings":{"loop":"yes"}},
+                {"settings":{"duration":121}}, {"settings":{"steps":-1}}, {"settings":{"device":"custom"}}):
+    body = dict(id=uuid.uuid4().hex, kind="sfx", text="Wind", **invalid)
+    call("POST", "/api/jobs", json.dumps(body).encode(), "application/json", status=400)
+
 projects = "/api/projects"
 project_id = uuid.uuid4().hex
 project_url = projects + "/" + project_id
@@ -165,4 +180,4 @@ for name, text, file in [
 call("POST", "/api/generate", b"{", "application/json", reject=True)
 missing = {"text": "Test.", "voice": key, "emotion": "", "mode": "auto"}
 call("POST", "/api/generate", json.dumps(missing).encode(), "application/json", reject=True)
-print("OK – Status, Stimmen, Studioprojekte, MP3, FLAC, Wiedergabe, Range, Download, Zugriffsschutz und Fehlerfälle")
+print("OK – Status, Stimmen, Soundeffekte, Studioprojekte, MP3, FLAC, Wiedergabe, Range, Download, Zugriffsschutz und Fehlerfälle")

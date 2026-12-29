@@ -1,6 +1,11 @@
 name: Windows CPU
 on:
   workflow_dispatch:
+    inputs:
+      sfx_render:
+        description: 'Only run the Small SFX Q8 CPU render test (1.75 GB download)'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ['**.py', '**.cpp', '**.cmd', 'web/**', 'tests/*.js', CMakeLists.txt, requirements-windows.txt, .github/workflows/windows.yml]
@@ -8,6 +13,7 @@ permissions:
   contents: read
 jobs:
   music:
+    if: github.event_name != 'workflow_dispatch' || !inputs.sfx_render
     runs-on: windows-2022
     timeout-minutes: 10
     steps:
@@ -30,7 +36,35 @@ jobs:
         run: python -I -X utf8 -m unittest discover -s tests -p "test_mix*.py"
       - name: Test music setup, worker lifecycle, generation protocol and queue without GPU weights
         run: python -I -X utf8 -m unittest discover -s tests -p "test_music*.py"
+      - name: Test sound effect setup, rendering and queue without model downloads
+        run: python -I -X utf8 -m unittest discover -s tests -p "test_sfx*.py"
+      - name: Verify the pinned audio.cpp runtime and detect its CPU backend
+        shell: python
+        run: |
+          import json, subprocess, sys, tempfile, time
+          from pathlib import Path
+          sys.path.insert(0, str(Path.cwd()))
+          import sfx_setup as setup
+          asset, size, checksum = setup.PACKAGES[sys.platform]
+          with tempfile.TemporaryDirectory() as temp:
+              archive = Path(temp)/asset
+              folder = Path(temp)/'SFX runtime'
+              for attempt in range(3):
+                  try:
+                      setup._fetch(archive, setup.RELEASE+asset, size, checksum, 'runtime')
+                      break
+                  except OSError:
+                      if attempt == 2:
+                          raise
+                      time.sleep(3)
+              setup._extract(archive, folder)
+              raw = subprocess.check_output([folder/setup.CLI.name, '--list-devices', '--json'],
+                                            cwd=folder, timeout=30)
+              backends = [item['backend'] for item in json.loads(raw)['devices']]
+              assert 'cpu' in backends, backends
+              print('audio.cpp', setup.VERSION, backends)
   native:
+    if: github.event_name != 'workflow_dispatch' || !inputs.sfx_render
     runs-on: windows-2022
     timeout-minutes: 40
     steps:
@@ -46,3 +80,47 @@ jobs:
       - name: Test local API, audio, CPU synthesis and profile encoding
         shell: cmd
         run: .venv\Scripts\python.exe -X utf8 tests\smoke.py --synthesize --test-download
+  sfx-render:
+    if: github.event_name == 'workflow_dispatch' && inputs.sfx_render
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Small SFX Q8 and verify a one-second CPU render
+        shell: python
+        run: |
+          import sys, tempfile, threading, time, wave
+          from pathlib import Path
+          sys.path.insert(0, str(Path.cwd()))
+          import sfx, sfx_setup
+          profile = 'small-q8'
+          for attempt in range(3):
+              sfx_setup.start(profile)
+              while (status := sfx_setup.state()['setup']) and status['status'] == 'installing':
+                  time.sleep(2)
+              if status is None:
+                  break
+              print('Setup attempt', attempt+1, status, flush=True)
+              if status.get('error') != sfx_setup.FAILED or attempt == 2:
+                  raise RuntimeError(status)
+              time.sleep(5)
+          assert sfx_setup.installed(profile)
+          text = 'Steady rain falling on leaves in a garden, natural stereo field recording.'
+          settings = dict(duration=1, device='cpu', steps=4, seed=148)
+          opts = sfx.options(dict(model=profile, text=text, settings=settings))
+          with tempfile.TemporaryDirectory() as temp:
+              folder = Path(temp)
+              started = time.monotonic()
+              result = sfx.render(folder, profile, text, opts, threading.Event(), print)
+              elapsed = time.monotonic()-started
+              assert result['device'] == 'cpu' and result['seconds'] == 1, result
+              with wave.open(str(folder/'result.wav')) as audio:
+                  assert audio.getparams()[:4] == (2, 2, 44100, 44100), audio.getparams()
+                  samples = memoryview(audio.readframes(44100)).cast('h')
+                  assert len(samples) == 88200 and min(samples) < max(samples)
+              print(f'Small SFX Q8 stereo WAV OK, CPU render took {elapsed:.2f} seconds')

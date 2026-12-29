@@ -20,8 +20,9 @@ main:has(#mix:not([hidden])) :is(.history,.deviceLine,.monitor){display:none}
 .mixLibrary .count{margin-left:auto}
 .mixLibrary .search{margin:0;max-width:none}
 .mixLibrary .search input[type=search]{background:var(--field)}
-#mixFilters{margin:0;padding:3px;border-radius:9px;gap:2px}
+#mixFilters{margin:0;padding:3px;border-radius:9px;gap:2px;grid-template-columns:repeat(2,minmax(0,1fr))}
 #mixFilters button{font-size:12px;height:28px;border-radius:6px}
+@media(min-width:480px) and (max-width:960px){#mixFilters{grid-template-columns:repeat(4,minmax(0,1fr))}}
 #mixBin{min-height:180px;height:0;flex:1;overflow-y:auto;scrollbar-width:thin;margin:0 -5px}
 #mixBin:empty{display:none}
 #mixEmpty{flex:1;text-align:center;padding:12px}
