@@ -100,6 +100,7 @@ async function api(url, method="GET", body, signal) {
 }
 
 function stopAudio(except) {
+  stopLive();
   for (const player of [preview, ...document.querySelectorAll("audio")]) {
     if (player !== except && !player.paused) player.pause();
   }
@@ -136,7 +137,8 @@ function deviceInfo() {
     : [gpu.replace(/^NVIDIA (GeForce )?/,"").replace(/ Laptop GPU$/," Laptop"),available].filter(Boolean).join(" · ");
 }
 function showState() {
-  const busy = generating || state.busy;
+  const busy = generating || state.busy || releasing;
+  drawModes();
   const status = $("status");
   status.dataset.state = previewOnly ? "preview" : busy ? "working" : state.ready ? "ok" : "error";
   status.textContent = previewOnly ? t("Read-only preview") : busy ? t("Working") : state.ready ? t("Ready locally") : t("Not ready");
@@ -189,7 +191,7 @@ function card(item, isVoice) {
     title.textContent = [voiceName(item), moods[item.emotion] || "Neutral"].join(" · ");
     const stamp = new Date(item.created);
     const sub = document.createElement("span");
-    sub.textContent = [item.model||"Q4_K_M",modeNames[item.mode],length, Number.isNaN(stamp.getTime()) ? "" : dates.format(stamp)]
+    sub.textContent = [item.model||"Q4_K_M",playbackNames[item.playback]||"Standard",modeNames[item.mode],length, Number.isNaN(stamp.getTime()) ? "" : dates.format(stamp)]
       .filter(Boolean).join(" · ");
     title.append(sub);
     description.textContent = item.text;
@@ -203,6 +205,7 @@ function card(item, isVoice) {
       input.value = item.text;
       emotion.value = item.emotion in moods ? item.emotion : "";
       mode.value = state.cpu_only ? "cpu" : item.requested_mode || "auto";
+      choosePlayback(item.playback);
       const restored=selectModel(item.model||"Q4_K_M");
       applySettings(item.settings || {});
       saveSettings();
@@ -311,12 +314,14 @@ async function waitForResult(id,payload) {
     firstError=null;
     errors=0;
     job=reply;
+    if (reply.playback==="live") listenLive(id);
     $("cancel").hidden=false;
     await delay(800);
   }
 }
 $("cancel").onclick = async () => {
   if (!job.id || !generating) return;
+  stopLive();
   $("cancel").disabled = true;
   try { await api("/api/cancel","POST",{id:job.id}); }
   catch (error) { showMessage("err",error.message); }
@@ -333,12 +338,13 @@ $("example").onclick = () => {
 };
 $("studio").onsubmit = async event => {
   event.preventDefault();
-  if (previewOnly || !state.ready || generating || state.busy || !input.value.trim()) return;
+  if (previewOnly || !state.ready || generating || releasing || state.busy || !input.value.trim()) return;
   stopAudio();
   const id=jobKey();
+  if (playback==="live") prepareLive(id);
   try {sessionStorage.setItem("neustimme.job",id)} catch {}
   await followJob(id,{
-    text:input.value.trim(), model:chosenModel, voice:voice.value, emotion:emotion.value, mode:mode.value, settings:settings
+    playback, text:input.value.trim(), model:chosenModel, voice:voice.value, emotion:emotion.value, mode:mode.value, settings:settings
   });
 };
 async function followJob(id,payload) {
@@ -360,6 +366,7 @@ async function followJob(id,payload) {
     $("play").focus({preventScroll:true});
     $("player").scrollIntoView({block:"nearest"});
   } catch (error) {
+    stopLive();
     showMessage("err",error.message);
   } finally {
     clearInterval(timer);
@@ -442,6 +449,7 @@ $("asr").onclick=async()=>{
   } finally {
     if(recognition===controller){
       recognition=null;
+      refresh();
       field.readOnly=false;
       $("asr").disabled=$("asrLang").disabled=$("saveVoice").disabled=false;
     }

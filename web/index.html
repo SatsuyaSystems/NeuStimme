@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/style.css">
   <script defer src="/i18n.js"></script>
   <script defer src="/app.js"></script>
+  <script defer src="/modes.js"></script>
   <script defer src="/studio.js"></script>
 </head>
 <body>
@@ -84,6 +85,31 @@
           <button type="button" data-tag="laughing">Laugh</button>
           <button type="button" id="moreTags"><svg aria-hidden="true"><use href="#i-add"/></svg>Tags</button>
         </div><output for="text" id="counter">0 / 1200</output></div>
+        <div class="modes">
+          <div class="row">
+            <h3 id="modeTitle">Generation mode</h3>
+            <div class="resident" hidden id="resident">
+              <span id="residentInfo"></span>
+              <button type="button" class="link" id="unload">Unload</button>
+            </div>
+          </div>
+          <div class="modeChoices" role="group" aria-labelledby="modeTitle" aria-describedby="modeHint">
+            <button type="button" data-playback="standard" aria-pressed="true">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/></svg>Standard
+            </button>
+            <button type="button" data-playback="turbo" aria-pressed="false">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></svg>Turbo
+            </button>
+            <button type="button" data-playback="live" aria-pressed="false">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M8 7a6.4 6.4 0 0 0 0 10M16 7a6.4 6.4 0 0 1 0 10M5 4a10.6 10.6 0 0 0 0 16M19 4a10.6 10.6 0 0 1 0 16"/></svg>Live
+            </button>
+          </div>
+          <p class="meta" id="modeHint" aria-live="polite"></p>
+          <div class="previewLine" id="liveLine" hidden>
+            <span id="liveStatus"></span><progress id="bufferLevel" max="3" value="0" aria-label="Audio buffer"></progress>
+            <button type="button" class="link" id="stopLive">Stop preview</button>
+          </div>
+        </div>
         <div class="actions">
           <div class="select engine"><svg aria-hidden="true"><use href="#i-chip"/></svg><select id="mode" aria-label="Compute device" aria-describedby="device">
               <option value="auto">Automatic</option>
@@ -161,6 +187,7 @@
     <div class="slider"><div class="row"><label for="top_p">Top-P</label><output id="top_pValue" for="top_p"></output></div><input type="range" min="0.4" max="1" step="0.01" value="0.8" id="top_p" data-setting><p class="meta">Limits the options based on their cumulative probability.</p></div>
     <div class="slider"><div class="row"><label for="top_k">Top-K</label><output id="top_kValue" for="top_k"></output></div><input type="range" min="1" max="100" step="1" value="30" id="top_k" data-setting><p class="meta">Sets the maximum number of likely options considered at each step.</p></div>
     <div class="slider"><div class="row"><label for="pause_ms">Pause between long sections</label><output id="pause_msValue" for="pause_ms"></output></div><input type="range" min="0" max="1500" step="10" value="180" id="pause_ms" data-setting><p class="meta">Applies to automatic splits in text longer than 330 characters.</p></div>
+    <p class="meta" id="liveSettings" hidden>Trimming and volume balancing are available in Standard and Turbo.</p>
     <label class="toggle"><input id="trim" type="checkbox" checked data-setting>Trim trailing silence</label>
     <label class="toggle"><input id="dynamic" type="checkbox" data-setting>Balance volume</label>
     <div class="dialog-actions"><button type="button" id="defaults" class="link">Defaults</button><button type="button" data-close class="outline">Cancel</button><button type="submit" class="primary">Apply</button></div>

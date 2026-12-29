@@ -2,6 +2,9 @@
 """NeuStimme – local, single-user s2.cpp frontend."""
 import datetime
 import hashlib
+import http.client
+import signal
+import socket
 import shutil
 import json
 import logging
@@ -297,6 +300,7 @@ def parse_form(mime, body):
     return fields
 
 WHISPER_LOCK=threading.Lock()
+WHISPER_RAM_MB=int(os.environ.get('NEUSTIMME_WHISPER_RAM_MB','2048'))
 
 def transcribe(raw, language):
     if language not in ('auto','en','de'): raise Problem('Invalid input.')
@@ -304,23 +308,43 @@ def transcribe(raw, language):
     if not WHISPER_LOCK.acquire(blocking=False):
         raise Problem('Whisper is busy. Please try again shortly.',409)
     try:
-        with tempfile.TemporaryDirectory(dir=DATA) as d:
-            src, wav = Path(d)/'upload', Path(d)/'sample.wav'
-            src.write_bytes(raw)
-            convert(src,wav,'voice')
-            result=sp.run([sys.executable,'-I','-X','utf8',ROOT/'transcribe.py',wav,language],
-                          capture_output=True,encoding='utf-8',timeout=480)
-            if result.returncode:
-                messages={
-                    'missing':'Install whisper-cli on Linux. See the Whisper instructions in the README.',
-                    'download':'Whisper setup failed. Check your internet connection and disk space.',
-                    'checksum':'Whisper model checksum mismatch. Check models/ggml-base-q5_1.bin.',
-                    'empty':'No speech detected. Try selecting the recording language.'
-                }
-                raise Problem(messages.get(result.stderr.strip(),'Whisper failed. You can enter the transcript manually.'),422)
-            return {'transcript':result.stdout.strip()}
+        with LOCK:
+            try:
+                RESIDENT.suspend()
+                return recognize(raw,language)
+            finally:
+                if RESIDENT.pending and not RESIDENT.restoring:
+                    RESIDENT.restoring = True
+                    threading.Thread(target=RESIDENT.resume,daemon=True).start()
     finally:
         WHISPER_LOCK.release()
+
+def recognize(raw, language):
+    with tempfile.TemporaryDirectory(dir=DATA) as d:
+        src, wav = Path(d)/'upload', Path(d)/'sample.wav'
+        src.write_bytes(raw)
+        convert(src,wav,'voice')
+        def run():
+            return sp.run([sys.executable,'-I','-X','utf8',ROOT/'transcribe.py',wav,language],
+                          capture_output=True,encoding='utf-8',timeout=480)
+        try:
+            result=run()
+        except OSError:
+            if not RESIDENT.config: raise
+            RESIDENT.suspend(force=True)
+            result=run()
+        if result.returncode and RESIDENT.config and result.stderr.strip() not in ('missing','download','checksum','empty'):
+            RESIDENT.suspend(force=True)
+            result=run()
+        if result.returncode:
+            messages={
+                'missing':'Install whisper-cli on Linux. See the Whisper instructions in the README.',
+                'download':'Whisper setup failed. Check your internet connection and disk space.',
+                'checksum':'Whisper model checksum mismatch. Check models/ggml-base-q5_1.bin.',
+                'empty':'No speech detected. Try selecting the recording language.'
+            }
+            raise Problem(messages.get(result.stderr.strip(),'Whisper failed. You can enter the transcript manually.'),422)
+        return {'transcript':result.stdout.strip()}
 
 def upload(fields):
     name = required(fields,'name',60,'Name')
@@ -400,10 +424,211 @@ def plans(mode, free, model=DEFAULT_MODEL):
 def check_cancelled():
     if CANCEL.is_set(): raise Problem('Generation cancelled.',409)
 
-def run_process(args, label, payload=None):
+class LiveFeed:
+    """One job's PCM, including bytes produced before the browser attaches."""
+    def __init__(self):
+        self.condition = threading.Condition()
+        self.blocks = []
+        self.done = False
+
+    def send(self, data=None):
+        with self.condition:
+            if data is None: self.done = True
+            elif data: self.blocks.append(data)
+            self.condition.notify_all()
+
+    def read(self):
+        index = 0
+        while True:
+            with self.condition:
+                self.condition.wait_for(lambda: index < len(self.blocks) or self.done)
+                if index == len(self.blocks): return
+                block = self.blocks[index]
+                index += 1
+            yield block
+
+FEEDS = {}
+
+def engine_env():
     env = dict(os.environ, OMP_NUM_THREADS='8')
     if not WINDOWS:
         env['LD_LIBRARY_PATH']=str(ROOT/'runtime/cuda/lib')+os.pathsep+env.get('LD_LIBRARY_PATH','')
+    return env
+
+def memory_free():
+    if WINDOWS:
+        ram = psutil.virtual_memory().available // 2**20
+    else:
+        ram = int(next(line.split()[1] for line in Path('/proc/meminfo').read_text().splitlines()
+                       if line.startswith('MemAvailable:'))) // 1024
+    return ram, None if CPU_ONLY else gpu()[1]
+
+class Resident:
+    """Lifecycle changes run under LOCK. Cancellation can interrupt blocking I/O."""
+    def __init__(self):
+        self.proc = self.config = self.pending = None
+        self.port = None
+        self.restoring = False
+
+    def status(self):
+        with WRITE:
+            config = self.config or (self.pending and self.pending[0])
+            return dict(model=config[0] if config else None, device=config[1][0] if config else None,
+                        loaded=bool(self.config and self.proc and self.proc.poll() is None),
+                        restoring=bool(self.pending or self.restoring), whisper=WHISPER_LOCK.locked())
+
+    def interrupt(self):
+        with WRITE:
+            if self.proc and self.proc.poll() is None:
+                self.proc.kill()
+
+    def stop(self):
+        with WRITE:
+            self.interrupt()
+            proc = self.proc
+            self.config = self.proc = self.pending = None
+        if proc: proc.wait()
+
+    def options(self, playback, mode, model, opts):
+        with WRITE: self.pending = None
+        if playback != 'standard' and self.config and self.proc.poll() is None:
+            current, plan, trim, dynamic = self.config
+            # The loaded model already occupies VRAM. Reuse its plan before
+            # considering smaller fallback plans, even when free VRAM is low.
+            allowed = plans(mode, 99999, model)
+            if (current, trim, dynamic)==(model, opts['trim'], opts['dynamic']) and plan in allowed:
+                return allowed[allowed.index(plan):]
+        self.stop()
+        return plans(mode, gpu()[1], model)
+
+    def start(self, config):
+        if self.config == config and self.proc.poll() is None: return
+        self.stop()
+        model, (_, layers, codec), trim, dynamic = config
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0))
+            self.port = sock.getsockname()[1]
+        args = [ENGINE, '--server', '--host', '127.0.0.1', '--port', str(self.port),
+                '--model', model_path(model), '--tokenizer', TOKENIZER, '--threads', '8',
+                '--stream-decode-stride', '80', '--codec-context-frames', '64',
+                '--normalize', '--trim-silence' if trim else '--no-trim-silence',
+                '--dynamic-normalize' if dynamic else '--no-dynamic-normalize',
+                '--log-level', 'warn', codec]
+        if layers: args += ['--cuda','0','--gpu-layers',str(layers)]
+        with WRITE:
+            check_cancelled()
+            self.proc = sp.Popen(args, cwd=ROOT, env=engine_env(), stdin=sp.DEVNULL,
+                                 stdout=sp.DEVNULL, stderr=sp.DEVNULL)
+        deadline = time.monotonic() + 180
+        try:
+            while self.proc.poll() is None and time.monotonic() < deadline:
+                check_cancelled()
+                try:
+                    with socket.create_connection(('127.0.0.1', self.port), timeout=.2):
+                        with WRITE: self.config = config
+                        return
+                except OSError:
+                    time.sleep(.08)
+            raise OSError('s2 startup failed')
+        except BaseException:
+            self.stop()
+            raise
+
+    def suspend(self, force=False):
+        if not self.config or self.proc.poll() is not None: return
+        ram, vram = memory_free()
+        if not force and ram >= WHISPER_RAM_MB and (vram is None or vram >= 1024): return
+        config = self.config
+        self.stop()
+        after, gpu_after = memory_free()
+        # Measure the actual footprint of this offload plan, plus headroom.
+        minimum = max(0, after-ram) + 768
+        gpu_min = max(0, gpu_after-vram) + 128 if config[1][1] and None not in (gpu_after,vram) else 0
+        with WRITE: self.pending = (config, minimum, gpu_min)
+        logging.info('s2 paused for Whisper')
+
+    def resume(self):
+        # A newer job or explicit unload clears pending under LOCK.
+        while True:
+            with LOCK:
+                if not self.pending:
+                    self.restoring = False
+                    return
+                if not WHISPER_LOCK.locked():
+                    config, minimum, gpu_min = self.pending
+                    ram, vram = memory_free()
+                    if ram >= minimum and (vram or 0) >= gpu_min:
+                        CANCEL.clear()
+                        try:
+                            self.start(config)
+                            logging.info('s2 restored after Whisper')
+                        except (OSError, Problem):
+                            logging.warning('s2 restore failed. Will load on next request.')
+                        finally:
+                            self.restoring = False
+                        return
+            time.sleep(3)
+
+RESIDENT = Resident()
+
+def render_resident(text, reference, path, plan, opts, model, feed, gap):
+    if reference:
+        folder, key, *_ = reference
+        if not (folder/(key+'.s2voice')).is_file():
+            prepare(reference, path.parent, model)
+    with WRITE:
+        check_cancelled()
+        CURRENT.update(mode=plan[0])
+    live = feed is not None
+    params = dict(temperature=opts['temperature'], top_p=opts['top_p'], top_k=opts['top_k'],
+                  n_threads=8, max_new_tokens=min(1024, max(192, len(text)*3+100)),
+                  codec_follow_backend=plan[2]=='--codec-follow-backend', codec_auto_backend=False,
+                  stream=live, chunked=live, stream_decode_stride_frames=20 if live else 80,
+                  stream_holdback_frames=4 if live else 0, codec_decode_context_frames=32 if live else 64,
+                  stream_start_buffer_ms=0, output_format='pcm_s16le' if live else 'wav')
+    fields = dict(text=text, params=json.dumps(params))
+    if reference: fields.update(voice=key, voice_dir=str(folder))
+    boundary = uuid.uuid4().hex
+    body = (''.join(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'
+                    for k,v in fields.items()) + f'--{boundary}--\r\n').encode()
+    sent = 0
+    conn = None
+    try:
+        RESIDENT.start((model,plan,opts['trim'],opts['dynamic']))
+        check_cancelled()
+        conn = http.client.HTTPConnection('127.0.0.1', RESIDENT.port, timeout=1200)
+        conn.request('POST','/generate',body,{'Content-Type':'multipart/form-data; boundary='+boundary})
+        response = conn.getresponse()
+        if response.status != 200: raise OSError('s2 request failed')
+        if not live:
+            data = response.read()
+            if len(data)<=44 or data[:4]!=b'RIFF': raise OSError('Invalid WAV')
+            path.write_bytes(data)
+        else:
+            if (response.getheader('X-Audio-Sample-Rate'),response.getheader('X-Audio-Channels'),
+                response.getheader('X-Audio-Encoding')) != ('44100','1','pcm_s16le'):
+                raise OSError('Unexpected PCM format')
+            with wave.open(str(path),'wb') as wav:
+                wav.setparams((1,2,44100,0,'NONE','not compressed'))
+                while block := response.read1(65536):
+                    check_cancelled()
+                    if not sent: feed.send(bytes(2*round(44100*gap/1000)))
+                    wav.writeframesraw(block)
+                    feed.send(block)
+                    sent += len(block)
+                if sent < 2 or sent%2: raise OSError('Incomplete PCM')
+        check_cancelled()
+        return True
+    except (OSError,http.client.HTTPException):
+        RESIDENT.stop()
+        check_cancelled()
+        if sent: raise Problem('Live audio was interrupted. Try Turbo.',502)
+        return False
+    finally:
+        if conn: conn.close()
+
+def run_process(args, label, payload=None):
+    env = engine_env()
     start = time.monotonic()
     with sp.Popen(args, cwd=ROOT, env=env, stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.STDOUT) as proc:
         try:
@@ -499,6 +724,8 @@ def generate(fields, job_id=None):
     if not isinstance(key,str) or (key and not re.fullmatch(ID,key)): raise Problem(NOT_FOUND,404)
     model=fields.get('model',DEFAULT_MODEL)
     if not isinstance(model,str) or model not in MODELS: raise Problem('Unknown model.')
+    playback=fields.get('playback','standard')
+    if playback not in ('standard','turbo','live'): raise Problem('Invalid input.')
     parts = list(segments(text,opts))
     task_id = job_id or uuid.uuid4().hex
     with WRITE:
@@ -506,15 +733,18 @@ def generate(fields, job_id=None):
         if job_id and (job_id in FINISHED or CURRENT.get('id')==job_id):
             return job_state(job_id)
         if not installed(model): raise Problem('Download the selected model first.',409)
+        if WHISPER_LOCK.locked(): raise Problem('Whisper is busy. Please try again shortly.',409)
         if not LOCK.acquire(blocking=False): raise Problem(BUSY,409)
         CANCEL.clear()
-        CURRENT.update(id=task_id, part=1, total=len(parts), mode=mode)
-        args=(task_id,parts,opts,mode,key,emotion,text,model)
+        if playback=='live': FEEDS[task_id]=LiveFeed()
+        CURRENT.update(id=task_id, part=1, total=len(parts), mode=mode, playback=playback)
+        args=(task_id,parts,opts,mode,key,emotion,text,model,playback)
         if job_id:
             try:
                 threading.Thread(target=background,args=args,daemon=True).start()
             except Exception:
                 CURRENT.clear()
+                FEEDS.pop(task_id,None)
                 LOCK.release()
                 raise
             return dict(CURRENT,status='running')
@@ -526,7 +756,7 @@ def background(*args):
     except Problem as e:
         logging.warning('Auftrag beendet (Status %d)',e.status)
 
-def run_job(task_id,parts,opts,mode,key,emotion,text,model):
+def run_job(task_id,parts,opts,mode,key,emotion,text,model,playback):
     outcome=dict(id=task_id,status='failed',error='Local error. Check disk space and the service.')
     try:
         logging.info('Ausgabe gestartet (%d Teile, %s)',len(parts),mode)
@@ -539,7 +769,8 @@ def run_job(task_id,parts,opts,mode,key,emotion,text,model):
                 reference = (VOICES, key, VOICES/(key+'.wav'), voice['transcript'])
                 voice_name = voice['name']
         if not ready(): raise Problem('Model or program missing. Run the installer again.',503)
-        options = plans(mode,gpu()[1],model)
+        options = RESIDENT.options(playback, mode, model, opts)
+        feed = FEEDS.get(task_id)
         with tempfile.TemporaryDirectory(dir=DATA) as d:
             folder = Path(d)
             output = folder/'result.wav'
@@ -550,7 +781,12 @@ def run_job(task_id,parts,opts,mode,key,emotion,text,model):
                         CURRENT.update(part=i+1)
                     tagged = f'[{emotion}] {part}' if emotion and not part.startswith(f'[{emotion}]') else part
                     raw, pcm = folder/f'{i}-float.wav', folder/f'{i}.wav'
-                    while options and not render(tagged, reference, raw, options[0], opts, model):
+                    while options:
+                        if playback=='standard':
+                            success=render(tagged,reference,raw,options[0],opts,model)
+                        else:
+                            success=render_resident(tagged,reference,raw,options[0],opts,model,feed,gap if i else 0)
+                        if success: break
                         options.pop(0)
                     if not options:
                         if mode=='cuda':
@@ -575,7 +811,7 @@ def run_job(task_id,parts,opts,mode,key,emotion,text,model):
             with WRITE:
                 check_cancelled()
                 result = save(CLIPS,output,text=text,voice=voice_name,voice_id=key,emotion=emotion,mode=options[0][0],seconds=seconds,
-                              settings=opts,requested_mode=mode,model=model)
+                              settings=opts,requested_mode=mode,model=model,playback=playback)
                 outcome=dict(id=task_id,status='done',clip=result['id'])
                 CURRENT.clear()
                 FINISHED[task_id]=outcome
@@ -592,6 +828,8 @@ def run_job(task_id,parts,opts,mode,key,emotion,text,model):
     finally:
         with WRITE:
             FINISHED[task_id]=outcome
+            if task_id in FEEDS: FEEDS.pop(task_id).send()
+            if CANCEL.is_set() and RESIDENT.proc: RESIDENT.stop()
             while len(FINISHED)>32: FINISHED.pop(next(iter(FINISHED)))
             CURRENT.clear()
             LOCK.release()
@@ -599,6 +837,7 @@ def run_job(task_id,parts,opts,mode,key,emotion,text,model):
 STATIC = {
     '/': ('index.html','text/html; charset=utf-8'),
     '/style.css': ('style.css','text/css; charset=utf-8'),
+    '/modes.js': ('modes.js','text/javascript; charset=utf-8'),
     '/studio.js': ('studio.js','text/javascript; charset=utf-8'),
     '/i18n.js': ('i18n.js','text/javascript; charset=utf-8'),
     '/app.js': ('app.js','text/javascript; charset=utf-8'),
@@ -661,6 +900,24 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(206,data[start:end+1],'audio/wav',headers)
         self.send(200,data,'audio/wav',headers)
 
+    def live_audio(self,key):
+        with WRITE: feed=FEEDS.get(key)
+        if not feed: raise Problem(NOT_FOUND,404)
+        self.close_connection=True
+        self.send_response(200)
+        self.send_header('Content-Type','application/octet-stream')
+        self.send_header('Cache-Control','no-store')
+        self.send_header('Cross-Origin-Resource-Policy','same-origin')
+        self.send_header('X-Content-Type-Options','nosniff')
+        self.end_headers()
+        if self.command=='HEAD': return
+        try:
+            for block in feed.read():
+                self.wfile.write(block)
+                self.wfile.flush()
+        except OSError:
+            pass  # The job still produces a WAV if the browser disconnects.
+
     def stream(self):
         self.send_response(200)
         self.send_header('Content-Type','text/event-stream; charset=utf-8')
@@ -674,7 +931,7 @@ class Handler(BaseHTTPRequestHandler):
                 begin=time.monotonic()
                 sample=system_sample()
                 with WRITE: job=CURRENT.copy()
-                payload=json.dumps(dict(sample,job=job), allow_nan=False)
+                payload=json.dumps(dict(sample,job=job,busy=LOCK.locked(),engine=RESIDENT.status()), allow_nan=False)
                 self.wfile.write(('data: '+payload+'\n\n').encode())
                 self.wfile.flush()
                 time.sleep(max(0.1,1-(time.monotonic()-begin)))
@@ -697,6 +954,8 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/favicon.ico': return self.send(204,b'','image/x-icon')
             if p=='/api/models': return self.json(model_state())
             if p=='/api/monitor': return self.stream()
+            match=re.fullmatch(r'/api/live/('+ID+r')',p)
+            if match: return self.live_audio(match.group(1))
             match=re.fullmatch(r'/api/jobs/('+ID+r')',p)
             if match: return self.json(job_state(match.group(1)))
             if p=='/api/progress':
@@ -704,7 +963,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(job)
             if p=='/api/state':
                 device, free = gpu()
-                return self.json(dict(device=device,free_mb=free,cpu_only=CPU_ONLY,busy=LOCK.locked(),ready=ready() and any(installed(k) for k in MODELS),**model_state(),
+                return self.json(dict(device=device,free_mb=free,engine=RESIDENT.status(),cpu_only=CPU_ONLY,busy=LOCK.locked(),ready=ready() and any(installed(k) for k in MODELS),**model_state(),
                                       voices=entries(VOICES),clips=entries(CLIPS)))
             match = re.fullmatch(r'/audio/(voices|clips)/('+ID+r')\.wav',p)
             if match: return self.audio(*match.groups(),url.query=='download=1')
@@ -713,12 +972,19 @@ class Handler(BaseHTTPRequestHandler):
             if match: return self.json(remove(*match.groups()))
         if self.command=='POST':
             mime = self.headers.get_content_type()
+            if p=='/api/unload' and mime=='application/json':
+                if json.loads(self.body(256))!={}: raise Problem('Invalid input.')
+                if not LOCK.acquire(blocking=False): raise Problem(BUSY,409)
+                try: RESIDENT.stop()
+                finally: LOCK.release()
+                return self.json(RESIDENT.status())
             if p=='/api/cancel' and mime=='application/json':
                 request = json.loads(self.body(256))
                 with WRITE:
                     if not CURRENT or not isinstance(request,dict) or request.get('id')!=CURRENT['id']:
                         raise Problem('Generation has already finished.',409)
                     CANCEL.set()
+                    RESIDENT.interrupt()
                 return self.json({'ok':True})
             if p=='/api/transcribe':
                 if mime!='application/octet-stream': raise Problem('Select a file.')
@@ -775,5 +1041,9 @@ if __name__=='__main__':
             import webbrowser
             threading.Timer(0.35,webbrowser.open,args=[f'http://127.0.0.1:{PORT}/']).start()
         print(f'NeuStimme running at http://127.0.0.1:{PORT}',flush=True)
+        signal.signal(signal.SIGTERM,signal.default_int_handler)
         try: server.serve_forever()
         except KeyboardInterrupt: pass
+        finally:
+            CANCEL.set()
+            RESIDENT.stop()

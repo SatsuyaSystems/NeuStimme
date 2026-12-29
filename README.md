@@ -55,6 +55,20 @@ Under **Voice & sound → Model**, choose **Download**, confirm the size, then c
 
 These are precision variants of the same model. Less quantization may improve detail. Actual quality depends on the voice and input. For an 8 GB GPU, start with Q4_K_M and Automatic. The estimates use the [s2.cpp memory example](https://github.com/rodrigomatta/s2.cpp#understanding-vram-usage) plus the difference in [file sizes](https://huggingface.co/rodrigomt/s2-pro-gguf/tree/main). They are rough planning figures. Leave space for the desktop and other applications. Each download is checked against a pinned SHA-256 digest before activation.
 
+## Generation modes on Windows and Linux
+
+Select a mode below the script. The browser remembers it independently of the compute device.
+
+| Mode | When to use it |
+| --- | --- |
+| **Standard** (default) | Frees the model memory after each recording. |
+| **Turbo** | Keeps S2 loaded between requests to speed up repeated recordings. |
+| **Live** | Keeps S2 loaded and starts playing a buffered preview while the WAV is still being generated. |
+
+Live increases the buffer if playback runs out of audio. Smooth real-time playback depends on your hardware and current load. Sentence pauses are included. Speed and pitch apply to the saved WAV. Trimming and volume balancing are available in Standard and Turbo. **Stop preview** lets the recording finish. **Cancel** stops generation.
+
+**Unload** releases memory without changing your preference. Switching to Standard also releases the idle model. Turbo and Live run an additional local s2.cpp process on a temporary loopback port. Closing a tab leaves it running. Stop the studio to exit fully.
+
 ## First recording
 
 - Open [NeuStimme on this computer](http://127.0.0.1:7860/). Use the random voice for a quick test. Type in the language you want to hear. Try **Good morning! How are you today?** or **Guten Morgen! Wie geht es dir heute?**
@@ -70,6 +84,8 @@ Open **Add voice**, choose the WAV or MP3 and click **Transcribe with Whisper**.
 - **Windows x64** downloads the official [whisper.cpp 1.8.2 CPU package](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.8.2) on first use. No extra build is required.
 - **Linux** needs `whisper-cli` on PATH. On distributions offering it, run `sudo apt install whisper.cpp-tools`. Alternatively place a working whisper.cpp CLI at `runtime/whisper/whisper-cli`, with its libraries if needed.
 - The first use downloads the [multilingual Whisper Base Q5_1 model](https://huggingface.co/ggerganov/whisper.cpp) (~60 MB) into `models/`. Downloads are checked against SHA-256. Transcription runs locally on CPU without sending audio to an online service. Subsequent use works offline.
+
+Whisper waits for any active recording and takes priority over new jobs. When less than 2 GiB of RAM or 1 GiB of VRAM is free, NeuStimme unloads the resident S2 model before transcription. After Whisper exits, the studio automatically reloads the same model and compute configuration when enough memory is available. You can use the transcript while it reloads. **Unload** cancels a pending reload.
 
 ## Privacy and licensing
 

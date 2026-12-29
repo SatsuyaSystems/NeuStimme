@@ -74,6 +74,11 @@ for name in ("../file", "custom", None):
     payload = json.dumps({"action":"download", "name":name}).encode()
     call("POST","/api/models",payload,"application/json",reject=True)
 assert call("GET","/api/models")["download"]==state["download"]
+assert "loaded" in state["engine"]
+call("POST","/api/unload",b"{}","application/json",token=False,reject=True)
+call("GET","/api/live/"+uuid.uuid4().hex,reject=True)
+call("POST","/api/jobs",json.dumps(dict(id=uuid.uuid4().hex,text="Test",mode="auto",
+     playback="unknown")).encode(),"application/json",reject=True)
 audio = tone(2)
 label = "Prüfton " + uuid.uuid4().hex[:12]
 words = "Zwei Sekunden für den Audiotest."

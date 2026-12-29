@@ -2,6 +2,20 @@
 
 // English is the source language. Only translate application strings, never user content.
 const german = {
+  "Generation mode": "Modus",
+  "Releases memory after each recording.": "Gibt den Speicher nach jeder Aufnahme frei.",
+  "Keeps the model loaded for faster follow-up recordings.": "Hält das Modell geladen, damit die nächste Aufnahme schneller startet.",
+  "Keeps the model loaded and plays a buffered preview. Speed and pitch apply to the saved WAV.": "Hält das Modell geladen und spielt die Vorschau mit Puffer ab. Tempo und Tonhöhe gelten für die gespeicherte WAV.",
+  "Trimming and volume balancing are available in Standard and Turbo.": "Stille kürzen und Lautstärke ausgleichen geht in Standard und Turbo.",
+  "Audio buffer": "Audiopuffer",
+  "Buffering …": "Puffern …",
+  "Stop preview": "Vorschau stoppen",
+  "Loaded": "Geladen",
+  "Unload": "Entladen",
+  "Waiting to reload": "Wartet auf erneutes Laden",
+  "Whisper active": "Whisper aktiv",
+  "Preview unavailable. The finished WAV will appear in history.": "Vorschau nicht verfügbar. Die fertige WAV erscheint im Verlauf.",
+  "Live audio was interrupted. Try Turbo.": "Live-Audio wurde unterbrochen. Versuche es mit Turbo.",
   "Recording language": "Sprache der Aufnahme",
   "Auto-detect": "Automatisch",
   "English": "Englisch",

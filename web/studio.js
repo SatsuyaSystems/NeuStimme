@@ -282,7 +282,9 @@ function connect(){
     state.free_mb=v.vram_free;
     if($("models").open)modelMemory();
     deviceInfo();
-    if(!generating&&state.busy!==!!v.job?.id&&!saving)refresh();
+    state.engine=v.engine;
+    drawModes();
+    if(!generating&&state.busy!==v.busy&&!saving)refresh();
     drawCharts();
   };
   source.onerror=()=>{if(feed===source)labelFeed("Offline")};
@@ -373,6 +375,7 @@ async function fetchModels(payload){
   }
 }
 $("openModels").onclick=()=>{$("models").showModal();fetchModels()};
+choosePlayback(recalled("playback"),true);
 modified();
 startStudio();
 connect();

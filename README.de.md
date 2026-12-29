@@ -55,6 +55,20 @@ Unter **Stimme & Klang → Modell** klickst du auf **Laden**, bestätigst die Gr
 
 Alle Varianten nutzen dasselbe Modell mit unterschiedlicher Präzision. Geringere Quantisierung kann mehr Details erhalten. Wie hörbar das ist, hängt von Stimme und Text ab. Bei 8 GB VRAM empfehlen wir zum Einstieg Q4_K_M und die automatische Berechnung. Die Schätzungen beruhen auf dem [Speicherbeispiel von s2.cpp](https://github.com/rodrigomatta/s2.cpp#understanding-vram-usage) zuzüglich der Differenz der [Dateigrößen](https://huggingface.co/rodrigomt/s2-pro-gguf/tree/main). Plane zusätzlichen Platz für Desktop und andere Programme ein. Für jeden Download prüft die App vor der Freigabe die SHA-256-Prüfsumme.
 
+## Modi für Windows und Linux
+
+Wähle den Modus unter dem Textfeld. Der Browser merkt sich die Auswahl unabhängig davon, ob du auf der CPU oder GPU rechnest.
+
+| Modus | Einsatz |
+| --- | --- |
+| **Standard** (Voreinstellung) | Gibt den Modellspeicher nach jeder Aufnahme frei. |
+| **Turbo** | Hält S2 geladen, damit weitere Aufnahmen schneller starten. |
+| **Live** | Hält S2 geladen und spielt eine gepufferte Vorschau ab, während die WAV entsteht. |
+
+Bei Aussetzern erhöht Live den Puffer. Ob die Wiedergabe durchgehend in Echtzeit läuft, hängt von Hardware und Auslastung ab. Satzpausen sind auch in der Vorschau hörbar. Tempo und Tonhöhe gelten für die gespeicherte WAV. Stille kürzen und Lautstärke ausgleichen kannst du in Standard und Turbo. Mit **Vorschau stoppen** läuft die Aufnahme weiter. **Abbrechen** beendet sie.
+
+**Entladen** gibt Speicher frei und behält die Moduswahl bei. Der Wechsel zu Standard entlädt ein ungenutztes Modell ebenfalls. Turbo und Live starten einen zusätzlichen lokalen s2.cpp-Prozess auf einem temporären Loopback-Port. Er läuft nach dem Schließen des Tabs weiter, bis du das Modell entlädst oder das Studio beendest.
+
 ## Erste Aufnahme
 
 - Öffne [NeuStimme auf diesem Rechner](http://127.0.0.1:7860/). Zum Ausprobieren reicht die Zufallsstimme. Gib den Text in der Sprache ein, die du hören möchtest. Probiere **Guten Morgen! Wie geht es dir heute?** oder **Good morning! How are you today?**
@@ -70,6 +84,8 @@ Alle Varianten nutzen dasselbe Modell mit unterschiedlicher Präzision. Geringer
 - **Windows x64** lädt beim ersten Einsatz das fertige [CPU-Paket von whisper.cpp 1.8.2](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.8.2). Ein zusätzlicher Build entfällt.
 - **Linux** benötigt `whisper-cli` im PATH. Wenn deine Distribution das Paket anbietet, nutze `sudo apt install whisper.cpp-tools`. Alternativ kannst du die ausführbare Datei mit den benötigten Bibliotheken unter `runtime/whisper/whisper-cli` ablegen.
 - Beim ersten Einsatz wird das [mehrsprachige Whisper-Base-Modell Q5_1](https://huggingface.co/ggerganov/whisper.cpp) mit rund 60 MB in `models/` geladen. Die Downloads werden per SHA-256 geprüft. Die Aufnahme bleibt auf dem Rechner. Die Transkription läuft auf der CPU und funktioniert anschließend offline.
+
+Whisper wartet eine laufende Aufnahme ab und hat Vorrang vor neuen Aufträgen. Sind weniger als 2 GiB RAM oder 1 GiB VRAM frei, entlädt NeuStimme das bereitgehaltene S2-Modell vor der Transkription. Sobald Whisper fertig und genug Speicher frei ist, lädt das Studio automatisch dasselbe Modell mit denselben Geräteeinstellungen. Die Abschrift kannst du währenddessen schon verwenden. Mit **Entladen** kannst du ein ausstehendes Nachladen abbrechen.
 
 ## Datenschutz und Nutzungsbedingungen
 
