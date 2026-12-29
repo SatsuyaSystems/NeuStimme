@@ -99,6 +99,7 @@ async function api(url, method="GET", body, signal) {
 }
 
 function stopAudio(except) {
+  mixUI.pause();
   stopLive();
   for (const player of [preview, ...document.querySelectorAll("audio")]) {
     if (player !== except && !player.paused) player.pause();
@@ -137,14 +138,16 @@ function deviceInfo() {
     : [gpu.replace(/^NVIDIA (GeForce )?/,"").replace(/ Laptop GPU$/," Laptop"),available].filter(Boolean).join(" · ");
 }
 function openWorkspace(id) {
-  const music = id==="music";
-  for (const panel of ["studio","music","dialogEditor"]) $(panel).hidden=panel!==id;
-  $(id).append($("player"));
+  const music = id==="music", mix = id==="mix";
+  if(mix || !$("mix").hidden) stopAudio();
+  for (const panel of ["studio","music","dialogEditor","mix"]) $(panel).hidden=panel!==id;
+  if (!mix) $(id).append($("player"));
   $("openStudio").setAttribute("aria-pressed",String(id==="studio"));
   $("openDialog").setAttribute("aria-pressed",String(id==="dialogEditor"));
-  $("openSpeech").setAttribute("aria-pressed",String(!music));
+  $("openSpeech").setAttribute("aria-pressed",String(!music && !mix));
   $("openMusic").setAttribute("aria-pressed",String(music));
-  $("speechBadge").hidden=music;
+  $("openMix").setAttribute("aria-pressed",String(mix));
+  $("speechBadge").hidden=music || mix;
   $("musicBadge").hidden=!music;
   $("audioFormat").textContent=music?t("48 kHz · 24-bit · Stereo"):t("44.1 kHz · 16-bit · Mono");
   try {sessionStorage.setItem("neustimme.workspace",id)} catch {}
@@ -154,14 +157,16 @@ function openWorkspace(id) {
 $("openStudio").onclick=()=>openWorkspace("studio");
 $("openDialog").onclick=()=>openWorkspace("dialogEditor");
 $("openMusic").onclick=()=>openWorkspace("music");
+$("openMix").onclick=()=>openWorkspace("mix");
 $("openSpeech").onclick=()=>openWorkspace("studio");
 
 function showState() {
   const busy = generating || state.busy || releasing;
   drawModes();
   const status = $("status");
-  status.dataset.state = previewOnly ? "preview" : busy ? "working" : state.ready ? "ok" : "error";
-  status.textContent = previewOnly ? t("Read-only preview") : busy ? t("Working") : state.ready ? t("Ready locally") : t("Not ready");
+  const ready = state.ready || (!$("mix").hidden && !!state.models);
+  status.dataset.state = previewOnly ? "preview" : busy ? "working" : ready ? "ok" : "error";
+  status.textContent = previewOnly ? t("Read-only preview") : busy ? t("Working") : ready ? t("Ready locally") : t("Not ready");
   $("readOnly").hidden=!previewOnly;
   $("generate").hidden=previewOnly;
   $("copyText").hidden=!previewOnly;
@@ -170,11 +175,12 @@ function showState() {
   $("generate").querySelector("span").textContent = busy ? t("Add to queue") : t("Generate speech");
   $("language").disabled = generating;
   if (state.models) renderModels();
-  for (const button of document.querySelectorAll("#add,#newVoice,.remove,.editVoice")) {
+  for (const button of document.querySelectorAll("#add,#newVoice,.remove:not(#mixDeleteTrack),.editVoice")) {
     button.disabled=previewOnly || (busy && (button.id==="deleteVoice" || button.closest(".voiceItem")!==null));
   }
   deviceInfo();
   if (!$("music").hidden) musicUI.update();
+  mixUI.updateAccess();
 }
 function choose(id) {
   voice.value = state.voices.some(item => item.id === id) ? id : "";
@@ -218,6 +224,11 @@ function card(item, isVoice) {
     node.querySelector(".download").href = item.url+"?download=1";
     if(song) musicUI.tracks(node,item);
     node.querySelector(".listen").onclick = () => playItem(item);
+    node.querySelector(".toMix").onclick = () => {
+      openWorkspace("mix");
+      mixUI.append(item.id);
+      window.scrollTo(0,0);
+    };
     restore.onclick = () => {
       if(song) return musicUI.restore(item);
       if (input.value.trim() && input.value !== item.text && !window.confirm(t("Replace the current text?"))) return;
@@ -367,6 +378,10 @@ $("studio").onsubmit = async event => {
 };
 
 async function startStudio() {
+  try {
+    const workspace=sessionStorage.getItem("neustimme.workspace");
+    if (["music","dialogEditor","mix"].includes(workspace)) openWorkspace(workspace);
+  } catch {}
   await Promise.all([refresh(),checkAccess()]);
 }
 
@@ -393,6 +408,10 @@ function confirmDelete(item, isVoice) {
   showMessage("deleteError");
   $("confirm").showModal();
   $("remove").onclick = async () => {
+    if (!isVoice && mixUI.usesDraft(item.id)) {
+      showMessage("deleteError",t("This recording is used in your Studio draft. Remove it from the timeline before deleting it."));
+      return;
+    }
     $("remove").disabled = true;
     if (!isVoice && item.id===current?.id) selectTrack(null);
     try {

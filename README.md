@@ -4,7 +4,7 @@
 
 **Built with Fish Audio** · Local voice and music studio for Windows x64 and Linux x86-64. NeuStimme uses [s2.cpp](https://github.com/rodrigomatta/s2.cpp) and [Fish Audio S2 Pro Q4_K_M](https://huggingface.co/rodrigomt/s2-pro-gguf) for speech. Add [ACE Music](https://github.com/ACE-Music/ACE-Music-V1-Flash) for songs and instrumentals.
 
-Switch between **Speech** and **[Music](#music)** in the top bar. Save reference voices, direct dialogues and export 44.1 kHz mono speech. Compose songs with your own lyrics or locally generated lyrics, or make instrumentals and export 48 kHz stereo WAV. Track CPU, RAM, GPU and VRAM use during generation.
+In **Speech**, save reference voices, direct dialogues and export 44.1 kHz mono speech. In **[Music](#music)**, compose songs with your own or locally generated lyrics, or make instrumentals and export 48 kHz stereo WAV. Open **[Studio](#studio)** in the top bar to mix these recordings on a shared timeline. Track CPU, RAM, GPU and VRAM use during generation.
 
 ## Windows 11 x64
 
@@ -77,7 +77,7 @@ Automatic mode can fall back to the CPU when VRAM is low. It checks whether the 
 
 ## First recording
 
-- Open [NeuStimme on this computer](http://127.0.0.1:7860/). Use the random voice for a quick test. Type in the language you want to hear. Try **Good morning! How are you today?** or **Guten Morgen! Wie geht es dir heute?**
+- Open [NeuStimme on this computer](http://127.0.0.1:7860/) and choose **Speech** to open the **Editor**. Use the random voice for a quick test. Type in the language you want to hear. Try **Good morning! How are you today?** or **Guten Morgen! Wie geht es dir heute?**
 - Use only your own voice or recordings you have permission to use. Choose a WAV or MP3 up to 25 MiB or click **Record** and allow microphone access in your browser. The microphone stops after 60 seconds. Aim for 10–30 seconds of clear speech from one person. Enter the exact transcript. Long references are encoded on the CPU once and cached.
 - Choose an emotion or insert tags such as `[whisper]`. A sentence pause of 0.60 s inserts 600 ms of silence between individually generated sentences. Rendering takes longer and natural silence can add to this interval. At zero the model decides. The separate long-section pause applies to automatic splits over 330 characters.
 - Start with automatic compute selection. It can offload work to the CPU when VRAM is scarce. CPU-only rendering may be slow. The saved WAV includes the selected speed and pitch.
@@ -87,7 +87,7 @@ Automatic mode can fall back to the CPU when VRAM is low. It checks whether the 
 
 - While a recording is running, edit the script and settings and choose **Add to queue**. Up to 50 jobs can wait. Cancel any job individually. Queued Live recordings are saved to history without autoplay. Submitted jobs survive a page reload. Stopping the local server clears the queue.
 - Open **Dialogue** to arrange up to 50 lines. Choose a voice, emotion and pause (0–5 seconds) for each line. **Generate dialogue** renders missing lines in order and combines them into a WAV. Keep the tab open during this process. The browser stores the current draft locally. Individual recordings and the final WAV remain independent entries in history.
-- After changing pauses, use **Combine as WAV** to reuse the existing recordings. **Regenerate** replaces a single line in the draft. New lines use the current studio settings. With Live selected, dialogues use Turbo.
+- After changing pauses, use **Combine as WAV** to reuse the existing recordings. **Regenerate** replaces a single line in the draft. New lines use the current settings from the **Editor**. With Live selected, dialogues use Turbo.
 
 ## Music
 
@@ -122,6 +122,18 @@ On NVIDIA GPUs, Flash without track separation uses the local ACE pipeline direc
 To compare modes, install **Flash · Auto** and leave the GPU free during the test. Run `python3 -I tests/music_benchmark.py` on Linux or `.venv\Scripts\python.exe -I tests\music_benchmark.py` on Windows. The script times two six-second instrumentals per mode with identical prompts and seeds, then removes the test files.
 
 Review the [Flash Community License](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE) and the terms for [ACE-Step](https://huggingface.co/ACE-Music/Ace-Step1.5), [YuE2](https://huggingface.co/m-a-p/YuE2-3B) and [additional models](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/v0.4.3/docs/catalog/models.md).
+
+## Studio
+
+Studio runs locally in your browser on Windows and Linux. Mix up to 120 clips across 12 tracks on a timeline of up to 30 minutes.
+
+1. In **History**, choose **Add to Studio** on a speech recording, dialogue or song. Drag more clips or individual stems from **Recordings** onto a track or use **+** to append them.
+2. Drag a clip to move it or its edges to trim it. Click the ruler and press **S** to split the selected clip. For a crossfade, overlap two clips and fade the first out and the second in.
+3. Place narration on a **Speech** track and background music on a **Music** track. **Lower music during speech** is on by default. Click a track name to adjust its type, tone or stereo balance.
+4. Name the project and press **Ctrl+S** before closing the tab. Use **Projects** to reopen it or save a copy.
+5. Choose **Export** for a 48 kHz stereo mix in WAV, FLAC (both 16-bit) or MP3. Track volume, mute and solo affect the export. Playback volume only affects the preview. Windows setup includes libsndfile via SoundFile. On Linux, MP3 export requires libsndfile with MP3 encoding enabled.
+
+Saved projects in `data/projects/` reference the originals in `data/clips/`. To delete a recording from history, first remove it and its stems from all projects and save the changes. Deleting a project keeps the recordings.
 
 ## Whisper transcription
 

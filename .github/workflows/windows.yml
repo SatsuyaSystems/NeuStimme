@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['**.py', '**.cpp', '**.cmd', 'web/**', CMakeLists.txt, requirements-windows.txt, .github/workflows/windows.yml]
+    paths: ['**.py', '**.cpp', '**.cmd', 'web/**', 'tests/*.js', CMakeLists.txt, requirements-windows.txt, .github/workflows/windows.yml]
 permissions:
   contents: read
 jobs:
@@ -24,6 +24,10 @@ jobs:
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
       - run: 'python -m pip install --only-binary=:all: -r requirements-windows.txt'
+      - name: Test multitrack preview, editing, ducking and WAV rendering
+        run: node tests/mix_audio.js
+      - name: Test Studio projects, history protection and MP3 and FLAC export
+        run: python -I -X utf8 -m unittest discover -s tests -p "test_mix*.py"
       - name: Test music setup, worker lifecycle, generation protocol and queue without GPU weights
         run: python -I -X utf8 -m unittest discover -s tests -p "test_music*.py"
   native:

@@ -29,6 +29,8 @@ sys.path.insert(0, str(ROOT))
 import music
 import music_setup
 import music_tools
+import mix_encode
+import mix_projects
 
 DATA = Path(os.environ.get("NEUSTIMME_DATA", ROOT / "data")).resolve()
 VOICES, CLIPS = DATA / 'voices', DATA / 'clips'
@@ -59,6 +61,7 @@ TOKENIZER = ROOT / 's2.cpp/tokenizer.json'
 EMOTIONS = ('', 'angry', 'sad', 'whisper', 'laughing', 'excited', 'sigh', 'screaming')
 LOCK = threading.Lock()
 WRITE = threading.RLock()
+ENCODING = threading.Lock()
 CURRENT = {}
 PENDING = {}  # FIFO insertion order, one copy of each validated job.
 QUEUE_CHANGED = threading.Condition(WRITE)
@@ -302,6 +305,8 @@ def remove(kind, key):
         if WINDOWS and (kind,key) in READERS:
             raise Problem('Finish playback or downloads before deleting this recording.',409)
         if kind == 'clips':
+            if mix_projects.uses_clip(DATA, key):
+                raise Problem('This recording is in a saved Studio project. Remove it from the project and save first.',409)
             for track in music.TRACKS:
                 (folder / f'{key}.{track}.wav').unlink(missing_ok=True)
         for ext in ('.wav', '.s2voice', '.json'):
@@ -1222,6 +1227,9 @@ def join_dialog(fields):
                     seconds=seconds,voice_id='',voice='',emotion='')
 
 STATIC = {
+    '/mix.js': ('mix.js','text/javascript; charset=utf-8'),
+    '/mix-audio.js': ('mix-audio.js','text/javascript; charset=utf-8'),
+    '/mix.css': ('mix.css','text/css; charset=utf-8'),
     '/music.js': ('music.js','text/javascript; charset=utf-8'),
     '/music.css': ('music.css','text/css; charset=utf-8'),
     '/queue.js': ('queue.js','text/javascript; charset=utf-8'),
@@ -1271,12 +1279,41 @@ class Handler(BaseHTTPRequestHandler):
         self.send(code,json.dumps(data,ensure_ascii=False).encode(), 'application/json; charset=utf-8')
 
     def body(self, maximum):
-        size = int(self.headers.get('Content-Length','0'))
-        if size<=0 or 'Transfer-Encoding' in self.headers: raise Problem('Empty or invalid request.')
-        if size>maximum: raise Problem('File or text too large.',413)
+        size = self.body_size(maximum)
         body = self.rfile.read(size)
         if len(body)!=size: raise Problem('Incomplete request.')
         return body
+
+    def body_size(self, maximum):
+        size = int(self.headers.get('Content-Length','0'))
+        if size<=0 or 'Transfer-Encoding' in self.headers: raise Problem('Empty or invalid request.')
+        if size>maximum: raise Problem('File or text too large.',413)
+        return size
+
+    def encode_mix(self, fmt):
+        # Spool the browser mix in bounded chunks. No project names or paths enter the codec.
+        remaining = self.body_size(mix_encode.MAX_BYTES)
+        if not ENCODING.acquire(blocking=False):
+            raise Problem('Another export is in progress.', 409)
+        try:
+            with tempfile.TemporaryDirectory(dir=DATA) as d:
+                src, dst = Path(d)/'mix.wav', Path(d)/('mix.'+fmt)
+                with src.open('wb') as audio:
+                    while remaining:
+                        chunk = self.rfile.read(min(remaining, 256*1024))
+                        if not chunk: raise Problem('Incomplete request.')
+                        audio.write(chunk)
+                        remaining -= len(chunk)
+                result = sp.run([sys.executable, '-I', '-X', 'utf8', ROOT/'mix_encode.py', src, dst, fmt],
+                                timeout=240, stderr=sp.DEVNULL)
+                if result.returncode == 1: raise Problem('Invalid mix audio.')
+                if result.returncode: raise Problem('Encoding failed. Try exporting as WAV.', 422)
+                with dst.open('rb') as audio:
+                    self.send_metadata(200, os.fstat(audio.fileno()).st_size,
+                                       'audio/mpeg' if fmt=='mp3' else 'audio/flac')
+                    shutil.copyfileobj(audio, self.wfile, 256*1024)
+        finally:
+            ENCODING.release()
 
     def audio(self, kind, key, download):
         # A dialogue can be many minutes long. Stream just the requested
@@ -1355,6 +1392,19 @@ class Handler(BaseHTTPRequestHandler):
             raise Problem('Please use the local studio interface.',403)
         url = urlsplit(self.path)
         p = url.path
+        project = re.fullmatch(r'/api/projects/('+ID+r')',p)
+        if p=='/api/projects' or project:
+            if self.command=='POST' and not project and self.headers.get_content_type()=='application/json':
+                fields = json.loads(self.body(65536))
+                with WRITE: result = mix_projects.save_project(DATA, fields)
+            elif self.command in ('GET','HEAD'):
+                with WRITE:
+                    result = mix_projects.get_project(DATA, project[1]) if project else mix_projects.list_projects(DATA)
+            elif self.command=='DELETE' and project:
+                with WRITE: result = mix_projects.delete_project(DATA, project[1])
+            else:
+                raise Problem('Invalid input.')
+            return self.json(result)
         if self.command in ('GET','HEAD'):
             if p in STATIC:
                 filename,mime=STATIC[p]
@@ -1385,6 +1435,8 @@ class Handler(BaseHTTPRequestHandler):
             if match: return self.json(remove(*match.groups()))
         if self.command=='POST':
             mime = self.headers.get_content_type()
+            match = re.fullmatch(r'/api/mix/(mp3|flac)',p)
+            if match and mime=='audio/wav': return self.encode_mix(match[1])
             if p=='/api/music' and mime=='application/json':
                 fields=json.loads(self.body(256))
                 if not isinstance(fields,dict): raise Problem('Invalid input.')
@@ -1457,7 +1509,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self.connection.settimeout(45)
             self.route()
-        except Problem as e: self.json({'error':str(e)},e.status)
+        except (Problem, mix_projects.ProjectError) as e: self.json({'error':str(e)},e.status)
         except (BrokenPipeError,ConnectionResetError): pass
         except (ValueError,RecursionError): self.json({'error':'Invalid input.'},400)
         except sp.TimeoutExpired: self.json({'error':'Time limit reached. Try a shorter script.'},504)

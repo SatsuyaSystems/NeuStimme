@@ -322,10 +322,5 @@ const musicUI = (() => {
   });
   document.addEventListener("studio-state",()=>{updateInputs();update()});
   try {fill(JSON.parse(recalled("song")||"{}"))}catch{}
-  return {title,info,tracks,restore,stage,modelName,update};
+  return {title,info,tracks,restore,stage,modelName,update,trackNames:names};
 })();
-
-try {
-  const workspace=sessionStorage.getItem("neustimme.workspace");
-  if (["music","dialogEditor"].includes(workspace)) openWorkspace(workspace);
-} catch {}

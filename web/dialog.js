@@ -62,7 +62,7 @@
   const head = element("div","row");
   const title = element("h1","",t("Dialogue editor"));
   title.prepend(icon("list"));
-  const back = button("Back to studio","link","back",()=>openWorkspace("studio"));
+  const back = button("Back to editor","link","back",()=>openWorkspace("studio"));
   head.append(title,back);
   const details = element("div","dlg-details");
   const name = element("input");
@@ -102,7 +102,7 @@
   error.setAttribute("role","alert");
   error.hidden = true;
   footer.append(add,estimate,stop,all);
-  editor.append(head,details,element("p","meta",t("Only new or edited lines use the current studio settings. Changing pauses keeps the recordings.")),
+  editor.append(head,details,element("p","meta",t("Only new or edited lines use the current editor settings. Changing pauses keeps the recordings.")),
     randomHint,list,footer,status,error);
   panel.append(editor);
 

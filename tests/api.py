@@ -89,6 +89,43 @@ for invalid in ({"model":"acemusic-api"}, {"model":"yue2","settings":{"duration"
     body = dict(id=uuid.uuid4().hex,kind="music",text="Test",**invalid)
     call("POST","/api/jobs",json.dumps(body).encode(),"application/json",reject=True)
 call("GET","/audio/clips/"+uuid.uuid4().hex+".unknown.wav",reject=True)
+
+projects = "/api/projects"
+project_id = uuid.uuid4().hex
+project_url = projects + "/" + project_id
+lane = dict(name="Sprache", kind="speech", mute=False, solo=False, volume=90, pan=-10, clips=[])
+draft = dict(id=project_id, name="Prüfmix " + project_id[:12], revision=0, duck=True, tracks=[lane])
+payload = json.dumps(draft).encode()
+call("POST", projects, payload, "application/json", token=False, status=403)
+saved = call("POST", projects, payload, "application/json")
+try:
+    assert saved["revision"] == 1 and saved["tracks"] == [lane]
+    assert call("GET", project_url) == saved
+    assert any(p["id"] == project_id and p["name"] == draft["name"]
+               for p in call("GET", projects)["projects"])
+    edit = json.dumps(dict(saved, duck=False)).encode()
+    updated = call("POST", projects, edit, "application/json")
+    assert updated["revision"] == 2 and updated["duck"] is False
+    call("POST", projects, edit, "application/json", status=409)
+    call("DELETE", project_url, token=False, status=403)
+    assert call("GET", project_url) == updated
+finally:
+    deleted = call("DELETE", project_url)
+    assert deleted["ok"] is True
+call("GET", project_url, status=404)
+
+mix = io.BytesIO()
+with wave.open(mix, "wb") as wav:
+    wav.setparams((2, 2, 48000, 0, "NONE", ""))
+    wav.writeframes((struct.pack("<hh", 4200, -2100) + bytes(12)) * 1200)
+for fmt, mime, signature in [("flac", "audio/flac", b"fLaC"), ("mp3", "audio/mpeg", b"\xff\xfb")]:
+    path = "/api/mix/" + fmt
+    call("POST", path, b"x", "audio/wav", token=False, status=403)
+    call("POST", path, b"invalid", "audio/wav", status=400)
+    data, headers = call("POST", path, mix.getvalue(), "audio/wav", status=200)
+    assert headers.get_content_type() == mime and data.startswith(signature)
+    assert int(headers["Content-Length"]) == len(data)
+
 assert "loaded" in state["engine"]
 call("POST","/api/unload",b"{}","application/json",token=False,reject=True)
 call("GET","/api/live/"+uuid.uuid4().hex,reject=True)
@@ -128,4 +165,4 @@ for name, text, file in [
 call("POST", "/api/generate", b"{", "application/json", reject=True)
 missing = {"text": "Test.", "voice": key, "emotion": "", "mode": "auto"}
 call("POST", "/api/generate", json.dumps(missing).encode(), "application/json", reject=True)
-print("OK – Status, Stimmen, Wiedergabe, Range, Download, Zugriffsschutz und Fehlerfälle")
+print("OK – Status, Stimmen, Studioprojekte, MP3, FLAC, Wiedergabe, Range, Download, Zugriffsschutz und Fehlerfälle")

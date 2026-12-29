@@ -4,7 +4,7 @@
 
 **Built with Fish Audio** · Lokales Sprach- und Musikstudio für Windows x64 und Linux x86-64. Für Sprache nutzt NeuStimme [s2.cpp](https://github.com/rodrigomatta/s2.cpp) und [Fish Audio S2 Pro Q4_K_M](https://huggingface.co/rodrigomt/s2-pro-gguf). Songs und Instrumentals erzeugst du optional mit [ACE Music](https://github.com/ACE-Music/ACE-Music-V1-Flash).
 
-Wechsle oben zwischen **Sprache** und **[Musik](#musik)**. Du kannst Stimmen speichern, Dialoge vertonen und Sprache als Mono-WAV mit 44,1 kHz exportieren. Im Musikstudio erstellst du Songs mit eigenen Texten, KI-Texten oder rein instrumental und exportierst sie in Stereo mit 48 kHz. Die Live-Anzeige zeigt CPU, RAM, GPU und VRAM des Rechners.
+Unter **Sprache** kannst du Stimmen speichern, Dialoge vertonen und Sprache als Mono-WAV mit 44,1 kHz exportieren. Unter **[Musik](#musik)** erstellst du Songs mit eigenen Texten, KI-Texten oder rein instrumental und exportierst sie in Stereo mit 48 kHz. Öffne oben **[Studio](#studio)**, um diese Aufnahmen auf einer gemeinsamen Zeitleiste zu mischen. Die Live-Anzeige zeigt CPU, RAM, GPU und VRAM des Rechners.
 
 ## Windows 11 x64
 
@@ -77,7 +77,7 @@ Die Automatik kann bei wenig Grafikspeicher auf die CPU wechseln. Vor dem nächs
 
 ## Erste Aufnahme
 
-- Öffne [NeuStimme auf diesem Rechner](http://127.0.0.1:7860/). Zum Ausprobieren reicht die Zufallsstimme. Gib den Text in der Sprache ein, die du hören möchtest. Probiere **Guten Morgen! Wie geht es dir heute?** oder **Good morning! How are you today?**
+- Öffne [NeuStimme auf diesem Rechner](http://127.0.0.1:7860/) und wähle **Sprache**, um den **Editor** zu öffnen. Zum Ausprobieren reicht die Zufallsstimme. Gib den Text in der Sprache ein, die du hören möchtest. Probiere **Guten Morgen! Wie geht es dir heute?** oder **Good morning! How are you today?**
 - Nutze nur deine eigene Stimme oder Aufnahmen mit Erlaubnis. Wähle eine WAV- oder MP3-Datei mit höchstens 25 MiB oder klicke auf **Aufnehmen** und erlaube dem Browser den Mikrofonzugriff. Die Mikrofonaufnahme endet spätestens nach 60 Sekunden. Ideal sind 10–30 Sekunden klare Sprache von einer Person. Gib den genauen Wortlaut ein. Lange Referenzen verarbeitet die CPU beim ersten Mal und speichert das Profil.
 - Wähle eine Emotion oder füge Tags wie `[whisper]` ein. Eine Satzpause von 0,60 s fügt zwischen einzeln erzeugten Sätzen 600 ms Stille ein. Das dauert länger und die natürliche Stille kann hinzukommen. Bei null bestimmt das Modell die Pausen. Die separate Abschnittspause gilt bei automatischer Aufteilung über 330 Zeichen.
 - Beginne mit automatischer Berechnung. Bei knappem VRAM kann die CPU Teile übernehmen. Die reine CPU-Berechnung kann lange dauern. Tempo und Tonhöhe werden in die WAV-Datei übernommen.
@@ -87,7 +87,7 @@ Die Automatik kann bei wenig Grafikspeicher auf die CPU wechseln. Vor dem nächs
 
 - Während das Studio rechnet, kannst du Text und Einstellungen ändern und mit **Einreihen** weitere Aufträge absenden. Die Warteschlange fasst bis zu 50 wartende Aufträge. Jeder lässt sich separat abbrechen. Eingereihte Live-Aufnahmen landen ohne automatische Wiedergabe im Verlauf. Eingereichte Aufträge bleiben beim Neuladen der Seite erhalten. Das Beenden des lokalen Servers löscht die Warteschlange.
 - Unter **Dialog** kannst du bis zu 50 Zeilen anlegen, verschieben und pro Zeile Stimme, Emotion und die anschließende Pause (0–5 Sekunden) wählen. **Dialog erzeugen** berechnet fehlende Zeilen der Reihe nach und verbindet sie zu einer WAV. Lass den Tab dafür geöffnet. Der Browser speichert den aktuellen Entwurf lokal. Die Einzelaufnahmen und die fertige WAV bleiben unabhängig voneinander im Verlauf.
-- Eine geänderte Pause erfordert nur **Als WAV verbinden**. Mit **Neu erzeugen** ersetzt du eine einzelne Zeile im Entwurf. Neue Zeilen verwenden die aktuellen Studioeinstellungen. Bei gewähltem Live-Modus verwendet der Dialog Turbo.
+- Eine geänderte Pause erfordert nur **Als WAV verbinden**. Mit **Neu erzeugen** ersetzt du eine einzelne Zeile im Entwurf. Neue Zeilen verwenden die aktuellen Einstellungen aus dem **Editor**. Bei gewähltem Live-Modus verwendet der Dialog Turbo.
 
 ## Musik
 
@@ -122,6 +122,18 @@ Auf NVIDIA-GPUs nutzt Flash ohne Spurtrennung direkt die lokale ACE-Pipeline. Da
 Für einen eigenen Vergleich installiere **Flash · Auto** und lasse die GPU während des Tests frei. Unter Linux startest du `python3 -I tests/music_benchmark.py`, unter Windows `.venv\Scripts\python.exe -I tests\music_benchmark.py`. Das Skript misst pro Modus zwei sechssekündige Instrumentals mit identischem Prompt und Seed und entfernt die Testdateien anschließend.
 
 Beachte die [Flash Community License](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE) und die jeweiligen Bedingungen für [ACE-Step](https://huggingface.co/ACE-Music/Ace-Step1.5), [YuE2](https://huggingface.co/m-a-p/YuE2-3B) und die [Zusatzmodelle](https://github.com/ACE-Music/ACE-Music-V1-Flash/blob/v0.4.3/docs/catalog/models.md).
+
+## Studio
+
+Das Studio läuft unter Windows und Linux lokal im Browser. Pro Projekt kannst du bis zu 12 Spuren und 120 Clips auf einer bis zu 30 Minuten langen Zeitleiste mischen.
+
+1. Wähle im **Verlauf** bei einer Sprachaufnahme, einem Dialog oder einem Song **Zum Studio hinzufügen**. Ziehe weitere Clips oder einzelne Songspuren aus **Aufnahmen** auf die Zeitleiste oder hänge sie mit **+** an.
+2. Ziehe einen Clip zum Verschieben oder seine Ränder zum Kürzen. Klicke auf die Zeitskala und drücke **S**, um den ausgewählten Clip dort zu teilen. Für eine Überblendung lass zwei Clips überlappen, blende den ersten aus und den zweiten ein.
+3. Lege den gesprochenen Text auf eine Spur vom Typ **Sprache** und die Hintergrundmusik auf eine Spur vom Typ **Musik**. **Musik bei Sprache absenken** ist voreingestellt. Klicke auf den Spurnamen, um Typ, Klang oder Stereobalance zu ändern.
+4. Gib dem Projekt einen Namen und drücke **Strg+S**, bevor du den Tab schließt. Unter **Projekte** kannst du es wieder öffnen oder eine Kopie speichern.
+5. Über **Exportieren** erhältst du den Stereomix mit 48 kHz als WAV, FLAC (je 16 Bit) oder MP3. Spurlautstärke, Stummschaltung und Solo gelten auch für den Export. Die Wiedergabelautstärke beeinflusst nur die Vorschau. Unter Windows installiert das Setup libsndfile über SoundFile. Unter Linux benötigt der MP3-Export libsndfile mit MP3-Encoder.
+
+Gespeicherte Projekte in `data/projects/` verweisen auf die Originale in `data/clips/`. Um eine Aufnahme im Verlauf zu löschen, entferne sie und ihre Einzelspuren zuerst aus allen Projekten und speichere die Änderungen. Beim Löschen eines Projekts bleiben die Aufnahmen erhalten.
 
 ## Abschrift mit Whisper
 

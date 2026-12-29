@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/performance.css">
   <link rel="stylesheet" href="/dialog.css">
   <link rel="stylesheet" href="/music.css">
+  <link rel="stylesheet" href="/mix.css">
   <script defer src="/i18n.js"></script>
   <script defer src="/app.js"></script>
   <script defer src="/modes.js"></script>
@@ -18,6 +19,8 @@
   <script defer src="/voices.js"></script>
   <script defer src="/dialog.js"></script>
   <script defer src="/music.js"></script>
+  <script defer src="/mix-audio.js"></script>
+  <script defer src="/mix.js"></script>
 </head>
 <body>
   <svg width="0" height="0" class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -58,12 +61,21 @@
 <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H5v20h14V7l-5-5Zm0 0v6h5M9 12h6m-6 4h4"/></symbol>
 <symbol id="i-mic" viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v6a3 3 0 1 1-6 0zM5 10v1a7 7 0 0 0 14 0v-1m-7 8v4m-3 0h6"/></symbol>
 
+      <symbol id="i-studio" viewBox="0 0 24 24"><rect x="3" y="3" width="12" height="4" rx="1"/><rect x="8" y="10" width="13" height="4" rx="1"/><rect x="3" y="17" width="15" height="4" rx="1"/></symbol>
+      <symbol id="i-disk" viewBox="0 0 24 24"><path d="M4 3h12l5 5v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM7 3v6h9V3M7 21v-7h10v7"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M2 6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 10h20"/></symbol>
+      <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8 8l13 13M8 16 21 3"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></symbol>
+      <symbol id="i-start" viewBox="0 0 24 24"><path d="M5 5v14M19 5 9 12l10 7V5z"/></symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1" fill="currentColor"/></symbol>
+      <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+      <symbol id="i-fit" viewBox="0 0 24 24"><path d="M3 5v14M21 5v14M6 12h12m-9-3-3 3 3 3m6-6 3 3-3 3"/></symbol>
     </defs>
   </svg>
   <header class="top">
     <div class="wrap bar">
       <div class="logo"><svg aria-hidden="true"><use href="#i-voice"/></svg>NeuStimme</div>
-      <nav><button type="button" id="openStudio" aria-pressed="true" aria-controls="studio"><svg aria-hidden="true"><use href="#i-sliders"/></svg>Studio</button>
+      <nav><button type="button" id="openStudio" aria-pressed="true" aria-controls="studio"><svg aria-hidden="true"><use href="#i-sliders"/></svg>Editor</button>
       <button type="button" id="openDialog" aria-pressed="false" aria-controls="dialogEditor"><svg aria-hidden="true"><use href="#i-list"/></svg>Dialogue</button>
       <button id="manage"><svg aria-hidden="true"><use href="#i-person"/></svg>Voices <span class="count" id="voiceCount">0</span></button></nav>
       <div class="spacer"></div>
@@ -72,6 +84,7 @@
       <div class="studioSwitch" role="group" aria-label="Studio mode">
         <button type="button" id="openSpeech" aria-pressed="true" aria-controls="studio dialogEditor"><svg aria-hidden="true"><use href="#i-voice"/></svg>Speech</button>
         <button type="button" id="openMusic" aria-pressed="false" aria-controls="music"><svg aria-hidden="true"><use href="#i-music"/></svg>Music</button>
+        <button type="button" id="openMix" aria-pressed="false" aria-controls="mix"><svg aria-hidden="true"><use href="#i-studio"/></svg>Studio</button>
       </div>
       <span id="status" role="status">Connecting …</span>
       <select id="language" aria-label="Language" title="Language"><option value="en" lang="en">EN</option><option value="de" lang="de">DE</option></select>
@@ -191,6 +204,87 @@
         </div>
       </section>
     </form>
+    <section id="mix" hidden aria-label="Multitrack studio">
+      <div class="mixHead">
+        <div class="mixName">
+          <svg aria-hidden="true"><use href="#i-studio"/></svg>
+          <div>
+            <input id="mixName" aria-label="Project name" maxlength="80" placeholder="Project name">
+            <div class="meta" role="status" id="mixStatus"></div>
+          </div>
+        </div>
+        <div class="mixActions">
+          <button type="button" class="outline" id="mixProjects"><svg aria-hidden="true"><use href="#i-folder"/></svg>Projects</button>
+          <button type="button" class="outline" id="mixSave" title="Ctrl + S"><svg aria-hidden="true"><use href="#i-disk"/></svg>Save</button>
+          <button type="button" class="primary" id="mixExport" disabled><svg aria-hidden="true"><use href="#i-save"/></svg>Export</button>
+        </div>
+      </div>
+      <p class="error" id="mixError" role="alert" hidden></p>
+      <div class="mixLayout">
+        <section class="panel mixLibrary">
+          <h2><svg aria-hidden="true"><use href="#i-folder"/></svg>Recordings <span class="count" id="mixCount"></span></h2>
+          <div class="search"><svg aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="mixSearch" placeholder="Search history" aria-label="Search history"></div>
+          <div class="modeChoices" id="mixFilters" role="group" aria-label="Filter recordings">
+            <button type="button" data-kind="all" aria-pressed="true">All</button>
+            <button type="button" data-kind="speech" aria-pressed="false">Speech</button>
+            <button type="button" data-kind="music" aria-pressed="false">Music</button>
+          </div>
+          <div id="mixBin"></div>
+          <p class="meta" id="mixEmpty"></p>
+          <p class="meta" id="mixTip">Drag recordings onto a track or use + to append them.</p>
+        </section>
+        <div class="panel mixEditor">
+          <div class="mixBar">
+            <div class="mixGroup">
+              <button type="button" class="icon" id="mixUndo" title="Undo" aria-label="Undo"><svg aria-hidden="true"><use href="#i-reset"/></svg></button>
+              <button type="button" class="icon" id="mixRedo" title="Redo" aria-label="Redo"><svg aria-hidden="true"><use href="#i-reset"/></svg></button>
+              <button type="button" class="icon" id="mixSplit" title="Split at playhead" aria-label="Split at playhead"><svg aria-hidden="true"><use href="#i-cut"/></svg></button>
+              <button type="button" class="icon" id="mixCopy" title="Duplicate clip" aria-label="Duplicate clip"><svg aria-hidden="true"><use href="#i-copy"/></svg></button>
+              <button type="button" class="icon" id="mixRemove" title="Remove clip" aria-label="Remove clip"><svg aria-hidden="true"><use href="#i-trash"/></svg></button>
+            </div>
+            <div class="mixGroup mixTransport">
+              <button type="button" class="icon" id="mixStart" title="Go to start" aria-label="Go to start"><svg aria-hidden="true"><use href="#i-start"/></svg></button>
+              <button type="button" id="mixPlay" class="round" title="Play" aria-label="Play"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
+              <button type="button" class="icon" id="mixStop" title="Stop" aria-label="Stop"><svg aria-hidden="true"><use href="#i-stop"/></svg></button>
+              <output id="mixTime"></output><span id="mixEnd"></span>
+            </div>
+            <div class="mixGroup">
+              <button type="button" class="icon" id="mixLess" title="Zoom out" aria-label="Zoom out"><svg aria-hidden="true"><use href="#i-minus"/></svg></button>
+              <button type="button" class="icon" id="mixFit" title="Fit project" aria-label="Fit project"><svg aria-hidden="true"><use href="#i-fit"/></svg></button>
+              <button type="button" class="icon" id="mixMore" title="Zoom in" aria-label="Zoom in"><svg aria-hidden="true"><use href="#i-add"/></svg></button>
+            </div>
+          </div>
+          <div id="mixScroll" tabindex="0" aria-label="Timeline">
+            <div id="mixGrid">
+              <div class="mixRow">
+                <div class="mixStrip"><span id="mixTotal"></span></div>
+                <div id="mixRuler" role="slider" tabindex="0" aria-label="Playback position" aria-valuemin="0"></div>
+              </div>
+              <div id="mixRows"></div>
+              <div id="mixCursor" aria-hidden="true"></div>
+            </div>
+          </div>
+          <div class="mixFoot">
+            <button type="button" class="link" id="mixAdd"><svg aria-hidden="true"><use href="#i-add"/></svg>Add track</button>
+            <label class="toggle" title="Lower music during speech"><input type="checkbox" id="mixDuck">Lower music during speech</label>
+          </div>
+          <section id="mixDetails">
+            <div id="mixHelp"><svg aria-hidden="true"><use href="#i-studio"/></svg><p></p></div>
+            <div id="mixInspector" hidden>
+              <div class="mixDetailTitle"><h3 id="mixClipName"></h3><span id="mixDuration" class="meta"></span></div>
+              <div class="mixFields">
+                <label>Track<select id="mixTarget"></select></label>
+                <label>Position (s)<input type="number" step="0.01" min="0" id="mixPosition"></label>
+                <label>Trim start (s)<input type="number" step="0.01" min="0" id="mixOffset"></label>
+                <label>Length (s)<input type="number" step="0.01" min="0.01" id="mixLength"></label>
+                <label>Fade in (s)<input type="number" step="0.01" min="0" id="mixFadeIn"></label>
+                <label>Fade out (s)<input type="number" step="0.01" min="0" id="mixFadeOut"></label>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
     <form class="workspace" id="studio">
       <section class="panel editor">
         <div class="row"><h1><svg aria-hidden="true"><use href="#i-type"/></svg><label for="text">Script</label></h1>
@@ -301,6 +395,69 @@
     </section>
     <footer>Built with Fish Audio <span>·</span> Recordings and generated audio stay on this device.</footer>
   </main>
+  <dialog id="mixFiles" aria-labelledby="mixFileTitle">
+    <div class="row"><h2 id="mixFileTitle"><svg aria-hidden="true"><use href="#i-folder"/></svg>Projects</h2><button class="icon" aria-label="Close" data-close><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <p class="description">Projects use the original recordings in your history.</p>
+    <div id="mixFileList"></div>
+    <p class="error" id="mixFileError" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button class="outline" id="mixSaveCopy">Save a copy</button>
+      <button class="primary" id="mixNew"><svg aria-hidden="true"><use href="#i-add"/></svg>New project</button>
+    </div>
+  </dialog>
+  <dialog id="mixSettings" aria-labelledby="mixSettingsTitle">
+    <form id="mixStripForm">
+      <div class="row"><h2 id="mixSettingsTitle"><svg aria-hidden="true"><use href="#i-sliders"/></svg>Track settings</h2><button type="button" class="icon" aria-label="Close" data-close><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+      <label for="mixLabel">Track name</label>
+      <input id="mixLabel" maxlength="40" required pattern=".*\S.*">
+      <label for="mixKind">Track type</label>
+      <select id="mixKind"><option value="speech">Speech</option><option value="music">Music</option><option value="other">Other audio</option></select>
+      <p class="meta">Only speech tracks trigger automatic music ducking.</p>
+      <label for="mixTone">Tone</label>
+      <select id="mixTone"><option value="none">Neutral</option><option value="warm">Warm · more bass</option><option value="bright">Bright · more presence</option></select>
+      <div class="slider"><div class="row"><label for="mixPan">Stereo balance</label><output id="mixPanValue" for="mixPan"></output></div><input type="range" min="-100" max="100" step="1" id="mixPan"></div>
+      <div class="dialog-actions">
+        <button type="button" class="link remove" id="mixDeleteTrack"><svg aria-hidden="true"><use href="#i-trash"/></svg>Delete track</button>
+        <button type="button" class="outline" data-close>Cancel</button><button type="submit" class="primary">Apply</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="mixOutput" aria-labelledby="mixOutputTitle">
+    <div class="row"><h2 id="mixOutputTitle"><svg aria-hidden="true"><use href="#i-save"/></svg>Export mix</h2><button class="icon" id="mixClose" aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <p class="description" id="mixSummary"></p>
+    <label for="mixFormat">File format</label>
+    <select id="mixFormat"><option value="wav">WAV · 16-bit PCM</option><option value="mp3">MP3</option><option value="flac">FLAC · 16-bit</option></select>
+    <div id="mixProgress" hidden><label for="mixFraction" role="status"></label><progress id="mixFraction" max="1"></progress></div>
+    <p id="mixOutputError" class="error" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" id="mixCancel" class="outline">Cancel</button>
+      <button type="button" id="mixDownload" class="primary"><svg aria-hidden="true"><use href="#i-save"/></svg>Download mix</button>
+    </div>
+  </dialog>
+  <template id="mixTrack">
+    <div class="mixRow">
+      <div class="mixStrip">
+        <div class="mixStripName">
+          <svg aria-hidden="true"><use href="#i-voice"/></svg>
+          <button class="mixTrackName"></button>
+          <button class="icon mixAdjust" aria-label="Track settings" title="Track settings"><svg aria-hidden="true"><use href="#i-sliders"/></svg></button>
+        </div>
+        <div class="mixStripTools">
+          <button class="mixMute" aria-label="Mute" title="Mute">M</button>
+          <button class="mixSolo" aria-label="Solo" title="Solo">S</button>
+          <input type="range" min="0" max="150" step="1" aria-label="Track volume"><output></output>
+        </div>
+      </div>
+      <div class="mixLane"></div>
+    </div>
+  </template>
+  <template id="mixSource">
+    <div class="mixSource" draggable="true">
+      <button type="button" class="round" aria-label="Play"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
+      <div><strong></strong><span></span></div>
+      <button type="button" class="icon" title="Append to track" aria-label="Append to track"><svg aria-hidden="true"><use href="#i-add"/></svg></button>
+    </div>
+  </template>
   <dialog id="musicCatalog" aria-labelledby="musicHead">
     <div class="row"><h2 id="musicHead">Music models</h2><button class="icon" aria-label="Close" data-close><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <p class="description">Start with Flash Auto for your GPU. The Flash variants share the audio models. Sizes are estimates for weights only. The Python environment needs extra space.</p>
@@ -446,6 +603,7 @@
       <button type="button" class="round listen" aria-label="Play"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
       <div class="clipText"><h3></h3><p class="body"></p></div>
       <div class="tools">
+       <button class="icon toMix" title="Add to Studio" aria-label="Add to Studio"><svg aria-hidden="true"><use href="#i-studio"/></svg></button>
        <a class="icon download" download title="Download WAV" aria-label="Download WAV"><svg aria-hidden="true"><use href="#i-save"/></svg></a>
        <button class="icon restore" title="Reuse text and settings" aria-label="Reuse text and settings"><svg aria-hidden="true"><use href="#i-shift"/></svg></button>
        <button class="icon remove" title="Delete recording" aria-label="Delete recording"><svg aria-hidden="true"><use href="#i-trash"/></svg></button>
