@@ -3,8 +3,10 @@ from array import array
 from functools import lru_cache
 import json
 import secrets
+import signal
 import subprocess as sp
 import time
+from typing import NamedTuple
 import wave
 
 import sfx_setup as setup
@@ -13,8 +15,22 @@ RATE = 44100
 INVALID = 'Check the sound effect settings.'
 FAILED = 'Sound effect generation failed. Try a shorter effect or another device.'
 NO_GPU = 'No Vulkan GPU found. Update the graphics driver or choose CPU.'
-# Approximate planning targets, not hard limits. Free memory is checked again after unloading S2/ACE.
-TARGET_GIB = {'small-q8': 4, 'small-f16': 6, 'medium-q8': 10, 'medium-f16': 12}
+
+
+class VramBudget(NamedTuple):
+    target_gib: int       # Approximate card size for recommendations.
+    min_free_mib: int     # Free memory required at job start in auto mode.
+    saver_below_gib: int  # Release intermediate buffers below this amount of free memory.
+
+
+# Measured additional peaks on an 8 GiB RTX 5070 Laptop were about 1.3, 1.9, 3.2 and
+# 5.2 GiB. Keep headroom above those peaks and preserve the tested memory saver settings.
+VRAM = {
+    'small-q8':   VramBudget(3, 2048, 4),
+    'small-f16':  VramBudget(4, 2560, 6),
+    'medium-q8':  VramBudget(6, 4096, 10),
+    'medium-f16': VramBudget(8, 5888, 12),
+}
 
 
 class SfxError(Exception):
@@ -33,7 +49,8 @@ def graphics_card():
 def state():
     result = setup.state()
     for profile in result['profiles']:
-        profile['target_gib'] = TARGET_GIB[profile['id']]
+        budget = VRAM[profile['id']]
+        profile.update(target_gib=budget.target_gib, min_free_mib=budget.min_free_mib)
     if any(p['installed'] for p in result['profiles']):
         result['gpu'] = graphics_card()
     return result
@@ -77,8 +94,8 @@ def select_gpu(profile, mode, devices):
     if mode=='cpu':
         return None
     if mode=='auto':
-        # Leave headroom for the decoder, desktop and other applications.
-        needed = setup.PROFILES[profile]['size'] + (1500 if profile.startswith('medium') else 900)*2**20
+        # audio.cpp loads the model in stages. GGUF file size overestimates peak VRAM.
+        needed = VRAM[profile].min_free_mib*2**20
         devices = [d for d in devices if d['type']=='gpu' and d['memory']['free_bytes']>=needed]
     if not devices and mode=='vulkan':
         raise SfxError(NO_GPU)
@@ -90,7 +107,11 @@ def command(folder, profile, text, opts, gpu):
             '--model-spec-override','embedded','--backend','vulkan' if gpu else 'cpu']
     if gpu:
         args.extend(['--device',str(gpu['index'])])
-        if gpu['memory']['free_bytes'] < TARGET_GIB[profile]*2**30:
+        # With timing enabled the Vulkan renderer exited cleanly after long Medium F16
+        # renders on the RTX 5070. Keep stdout discarded so no job data is logged.
+        if profile=='medium-f16':
+            args.append('--log')
+        if gpu['memory']['free_bytes'] < VRAM[profile].saver_below_gib*2**30:
             args.extend(['--session-option','stable_audio.mem_saver=true'])
     seconds = opts['duration'] + (.25 if opts['loop'] else 0)
     return [*args,'--text','TrackType: SFX. '+text,'--duration-seconds',str(seconds),
@@ -125,13 +146,19 @@ def finish(folder, opts):
         out.writeframes(data)
 
 
+def _access_violation(code):
+    # POSIX SIGSEGV or Windows STATUS_ACCESS_VIOLATION, signed or unsigned.
+    return code == -signal.SIGSEGV or (code & 0xffffffff) == 0xc0000005
+
+
 def render(folder, profile, text, opts, cancel, progress):
     if not setup.installed(profile):
         raise SfxError('Install the sound effect model first.')
     progress('loading')
-    gpu = select_gpu(profile,opts['device'],devices() if opts['device']!='cpu' else [])
-    targets = [gpu,None] if gpu and opts['device']=='auto' else [gpu]
-    for target in targets:
+    mode = opts['device']
+    target = select_gpu(profile,mode,devices() if mode!='cpu' else [])
+    retried = False
+    while True:
         if cancel.is_set():
             raise SfxError('Generation cancelled.')
         backend = 'vulkan' if target else 'cpu'
@@ -151,10 +178,18 @@ def render(folder, profile, text, opts, cancel, progress):
                 finally:
                     if proc.poll() is None: proc.kill()
             if proc.returncode:
+                if not target or mode!='auto':
+                    raise SfxError(FAILED)
+                # A driver crash can be transient. Retry in a fresh process only once,
+                # with a new memory check. Ordinary Vulkan errors go straight to CPU.
+                if not retried and _access_violation(proc.returncode) and not cancel.is_set():
+                    retried = True
+                    target = select_gpu(profile,mode,devices())
+                else:
+                    target = None
                 continue
             progress('export')
             finish(folder,opts)
             return dict(device=backend, seconds=opts['duration'], bits=16)
         except (OSError,wave.Error,EOFError) as exc:
             raise SfxError(FAILED) from exc
-    raise SfxError(FAILED)

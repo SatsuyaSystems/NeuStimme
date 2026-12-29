@@ -3,9 +3,14 @@ on:
   workflow_dispatch:
     inputs:
       sfx_render:
-        description: 'Only run the Small SFX Q8 CPU render test (1.75 GB download)'
+        description: 'Only run the sound effect render test'
         type: boolean
         default: false
+      sfx_model:
+        description: 'Effect model for the render test (1.75 GB for Small Q8, 5.9 GB for Medium F16)'
+        type: choice
+        options: [small-q8, medium-f16]
+        default: small-q8
   push:
     branches: [main]
     paths: ['**.py', '**.cpp', '**.cmd', 'web/**', 'tests/*.js', CMakeLists.txt, requirements-windows.txt, .github/workflows/windows.yml]
@@ -91,14 +96,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install Small SFX Q8 and verify a one-second CPU render
+      - name: Verify automatic CPU selection and one-second WAV on a Windows runner without a GPU
         shell: python
+        env:
+          SFX_MODEL: ${{ inputs.sfx_model }}
         run: |
-          import sys, tempfile, threading, time, wave
+          import os, sys, tempfile, threading, time, wave
           from pathlib import Path
           sys.path.insert(0, str(Path.cwd()))
           import sfx, sfx_setup
-          profile = 'small-q8'
+          profile = os.environ.get('SFX_MODEL') or 'small-q8'
           for attempt in range(3):
               sfx_setup.start(profile)
               while (status := sfx_setup.state()['setup']) and status['status'] == 'installing':
@@ -111,7 +118,7 @@ jobs:
               time.sleep(5)
           assert sfx_setup.installed(profile)
           text = 'Steady rain falling on leaves in a garden, natural stereo field recording.'
-          settings = dict(duration=1, device='cpu', steps=4, seed=148)
+          settings = dict(duration=1, device='auto', steps=4, seed=148)
           opts = sfx.options(dict(model=profile, text=text, settings=settings))
           with tempfile.TemporaryDirectory() as temp:
               folder = Path(temp)
@@ -123,4 +130,4 @@ jobs:
                   assert audio.getparams()[:4] == (2, 2, 44100, 44100), audio.getparams()
                   samples = memoryview(audio.readframes(44100)).cast('h')
                   assert len(samples) == 88200 and min(samples) < max(samples)
-              print(f'Small SFX Q8 stereo WAV OK, CPU render took {elapsed:.2f} seconds')
+              print(f'{profile} stereo WAV OK, CPU render took {elapsed:.2f} seconds')

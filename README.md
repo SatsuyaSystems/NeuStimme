@@ -125,20 +125,20 @@ Review the [Flash Community License](https://huggingface.co/ACE-Music/ACE-Music-
 
 ## Sound effects
 
-Open **Effects → Models** and install a Stable Audio 3 model. Effects run locally without ACE Music. **Small SFX** specializes in sound effects. Start with **Q8** for the smallest download or try **F16** on a GPU with 8 GB of VRAM. With more VRAM, you can also try **Medium**, a larger general audio model. Actual memory use depends on clip length, driver and other applications.
+Open **Effects → Models** and install a Stable Audio 3 model. Effects run locally without ACE Music. **Small SFX** specializes in sound effects. **Medium** is a larger general audio model. On an 8 GB GPU, **Medium · F16** uses memory-saving mode.
 
-| Model | Download | Estimated VRAM |
-| --- | ---: | ---: |
-| Small SFX · Q8 | 1.68 GB | 4 GiB |
-| Small SFX · F16 | 2.36 GB | 6 GiB |
-| Medium · Q8 | 3.58 GB | 10 GiB |
-| Medium · F16 | 5.83 GB | 12 GiB |
+| Model | Download | Recommended total VRAM | Free VRAM for automatic GPU start |
+| --- | ---: | ---: | ---: |
+| Small SFX · Q8 | 1.68 GB | 3 GiB | 2 GiB |
+| Small SFX · F16 | 2.36 GB | 4 GiB | 2.5 GiB |
+| Medium · Q8 | 3.58 GB | 6 GiB | 4 GiB |
+| Medium · F16 | 5.83 GB | 8 GiB | 5.75 GiB |
 
 The optional installer downloads [audio.cpp](https://github.com/0xShug0/audio.cpp) to `runtime/sfx/` and the selected [GGUF model](https://huggingface.co/audio-cpp/audio.cpp-gguf) to `models/sfx/`. You can pause and resume downloads. NeuStimme checks the SHA-256 hashes before use. Review the [Stable Audio license](https://stability.ai/license) and [Gemma terms](https://ai.google.dev/gemma/terms) for the text encoder.
 
 1. Edit one of the six English presets or describe a sound, its surroundings and how close it is. Try `Slow footsteps on wet gravel, close to the microphone, light rain in the distance.`
 2. Choose 1–120 seconds and **Fast** (4 steps), **Balanced** (8) or **Detailed** (16). Leave the seed blank for a new variation or set a number to compare settings. For continuous sounds such as rainfall, enable **Create a loop** to crossfade the end into the beginning.
-3. Automatic device selection uses a dedicated Vulkan GPU with enough free memory and can fall back to the CPU. You can also choose Vulkan or CPU directly on Windows x64 and Linux x86-64.
+3. On Windows x64 and Linux x86-64, **Automatic** checks free VRAM before each job. It uses a dedicated Vulkan GPU if the threshold above is met. Otherwise it runs your selected model on the CPU. You can also choose Vulkan or CPU directly.
 4. Generate the effect. In **History**, download a 44.1 kHz, 16-bit stereo WAV or choose **Add to Studio**. The **Sound effects** track keeps ambience separate from narration so it does not trigger music ducking.
 
 ## Studio

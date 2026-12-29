@@ -125,20 +125,20 @@ Beachte die [Flash Community License](https://huggingface.co/ACE-Music/ACE-Music
 
 ## Soundeffekte
 
-Öffne **Effekte → Modelle** und installiere ein Modell von Stable Audio 3. Die Effekte erzeugst du lokal und unabhängig von ACE Music. **Small SFX** ist auf Geräusche spezialisiert. **Q8** hat den kleinsten Download. Bei 8 GB VRAM kannst du auch **F16** ausprobieren. Mit mehr Grafikspeicher kommt auch **Medium** infrage, ein größeres Modell für verschiedene Arten von Audio. Der tatsächliche Speicherbedarf hängt von Dauer, Treiber und anderen Programmen ab.
+Öffne **Effekte → Modelle** und installiere ein Modell von Stable Audio 3. Die Effekte erzeugst du lokal und unabhängig von ACE Music. **Small SFX** ist auf Geräusche spezialisiert. **Medium** ist ein größeres Modell für verschiedene Arten von Audio. Auf Grafikkarten mit 8 GB VRAM nutzt **Medium · F16** den Speichersparmodus.
 
-| Modell | Download | Geschätzter VRAM |
-| --- | ---: | ---: |
-| Small SFX · Q8 | 1,68 GB | 4 GiB |
-| Small SFX · F16 | 2,36 GB | 6 GiB |
-| Medium · Q8 | 3,58 GB | 10 GiB |
-| Medium · F16 | 5,83 GB | 12 GiB |
+| Modell | Download | Empfohlener VRAM gesamt | Freier VRAM für automatischen GPU-Start |
+| --- | ---: | ---: | ---: |
+| Small SFX · Q8 | 1,68 GB | 3 GiB | 2 GiB |
+| Small SFX · F16 | 2,36 GB | 4 GiB | 2,5 GiB |
+| Medium · Q8 | 3,58 GB | 6 GiB | 4 GiB |
+| Medium · F16 | 5,83 GB | 8 GiB | 5,75 GiB |
 
 Die optionale Installation lädt [audio.cpp](https://github.com/0xShug0/audio.cpp) nach `runtime/sfx/` und das ausgewählte [GGUF-Modell](https://huggingface.co/audio-cpp/audio.cpp-gguf) nach `models/sfx/`. Du kannst Downloads pausieren und fortsetzen. NeuStimme prüft vor der Freigabe die SHA-256-Prüfsummen. Beachte die [Stable-Audio-Lizenz](https://stability.ai/license) und die [Gemma-Nutzungsbedingungen](https://ai.google.dev/gemma/terms) für den Textencoder.
 
 1. Passe eine der sechs englischen Vorlagen an oder beschreibe ein Geräusch, seine Umgebung und die Entfernung. Probiere etwa `Slow footsteps on wet gravel, close to the microphone, light rain in the distance.`
 2. Wähle 1–120 Sekunden und 4, 8 oder 16 Schritte. Starte mit **Mittel** (8 Schritte). Lass den Seed für eine neue Variante leer oder gib zum Vergleichen eine feste Zahl ein. Bei gleichmäßigen Geräuschen wie Regen kannst du die Loop-Option aktivieren, um das Ende in den Anfang zu überblenden.
-3. Die Automatik nutzt eine dedizierte Vulkan-GPU mit genügend freiem Grafikspeicher und kann auf die CPU ausweichen. Unter Windows x64 und Linux x86-64 kannst du auch gezielt Vulkan oder CPU wählen.
+3. Unter Windows x64 und Linux x86-64 prüft NeuStimme im Modus **Automatisch** vor jedem Auftrag den freien Grafikspeicher. Erreicht eine dedizierte Vulkan-GPU den Wert in der letzten Spalte, nutzt NeuStimme diese GPU. Andernfalls läuft dein gewähltes Modell auf der CPU. Du kannst Vulkan oder CPU auch direkt wählen.
 4. Erzeuge den Effekt. Im **Verlauf** kannst du ihn als Stereo-WAV mit 44,1 kHz und 16 Bit herunterladen oder **Zum Studio hinzufügen** wählen. Auf der Spur **Soundeffekte** lösen Hintergrundgeräusche keine automatische Musikabsenkung aus.
 
 ## Studio

@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import signal
 import struct
 import sys
 import tempfile
@@ -22,7 +23,8 @@ class EffectsRenderer(unittest.TestCase):
     def setUp(self):
         self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))/'Töne für Tests'
         self.folder.mkdir()
-        self.gpu = dict(backend='vulkan', index=2, type='gpu', memory={'free_bytes': 6*2**30})
+        self.gpu = dict(backend='vulkan', index=2, type='gpu', description='NVIDIA GeForce RTX 5070 Laptop GPU',
+                        memory={'total_bytes': 8151*2**20, 'free_bytes': 6*2**30})
 
     def test_defaults_choose_a_seed_and_keep_explicit_zero(self):
         with patch.object(sfx.secrets, 'randbits', return_value=123):
@@ -42,11 +44,27 @@ class EffectsRenderer(unittest.TestCase):
         with patch.object(sfx.sp, 'check_output', side_effect=OSError):
             self.assertEqual(sfx.devices(), [])
         self.assertEqual(sfx.select_gpu('medium-f16', 'auto', devices), large)
-        self.assertIsNone(sfx.select_gpu('medium-f16', 'auto', devices[:2]))
+        self.assertIsNone(sfx.select_gpu('medium-f16', 'auto', [integrated]))
+        self.assertEqual(sfx.select_gpu('medium-f16', 'auto', devices[:2]), self.gpu)
         self.assertEqual(sfx.select_gpu('small-q8', 'auto', devices[:2]), self.gpu)
         self.assertIsNone(sfx.select_gpu('small-q8', 'cpu', devices))
         with self.assertRaises(sfx.SfxError):
             sfx.select_gpu('small-q8', 'vulkan', [])
+
+    def test_auto_uses_the_minimum_free_memory_advertised_for_each_profile(self):
+        expected = {'small-q8': (3, 2048), 'small-f16': (4, 2560),
+                    'medium-q8': (6, 4096), 'medium-f16': (8, 5888)}
+        with patch.object(sfx, 'graphics_card', return_value=None):
+            profiles = sfx.state()['profiles']
+        self.assertEqual({p['id']: (p['target_gib'], p['min_free_mib']) for p in profiles}, expected)
+        for model, (_, minimum) in expected.items():
+            with self.subTest(model=model):
+                memory = self.gpu['memory']
+                exact = dict(self.gpu, memory=dict(memory, free_bytes=minimum*2**20))
+                below = dict(self.gpu, memory=dict(memory, free_bytes=minimum*2**20-1))
+                self.assertEqual(sfx.select_gpu(model, 'auto', [exact]), exact)
+                self.assertIsNone(sfx.select_gpu(model, 'auto', [below]))
+                self.assertEqual(sfx.select_gpu(model, 'vulkan', [below]), below)
 
     def test_recommend_using_largest_dedicated_card_and_ignore_shared_memory(self):
         integrated = dict(self.gpu, type='igpu', memory={'total_bytes': 32*2**30})
@@ -104,26 +122,63 @@ class EffectsRenderer(unittest.TestCase):
                 sfx.finish(self.folder, dict(duration=1, loop=loop))
             self.assertFalse((self.folder/'result.wav').exists())
 
-    def test_only_automatic_device_retries_failed_gpu_job_on_cpu(self):
+    def test_medium_f16_on_windows_laptop_retries_failed_vulkan_only_in_auto(self):
         def launch(args, **kwargs):
             backend = args[args.index('--backend')+1]
             status = int(backend != 'cpu')
-            if not status:
+            if backend == 'vulkan':
+                self.assertEqual(args[args.index('--device')+1], '2')
+                self.assertIn('stable_audio.mem_saver=true', args)
+                self.assertIn('--log', args)
+                self.assertEqual(kwargs['stdout'], sfx.sp.DEVNULL)
+            else:
+                self.assertEqual(backend, 'cpu')
+                self.assertNotIn('--device', args)
+                self.assertNotIn('--log', args)
+                self.assertNotIn('stable_audio.mem_saver=true', args)
                 self.raw(struct.pack('<hh', 50, -20)*44100)
             return nullcontext(Mock(returncode=status, poll=Mock(return_value=status)))
 
+        integrated = dict(backend='vulkan', index=0, type='igpu', description='Intel(R) Graphics',
+                          memory={'total_bytes': 32*2**30, 'free_bytes': 22*2**30})
+        info = json.dumps(dict(devices=[dict(backend='cpu'), integrated, self.gpu])).encode()+b'\r\n'
         self.enterContext(patch.object(sfx.setup, 'installed', return_value=True))
-        self.enterContext(patch.object(sfx, 'devices', return_value=[self.gpu]))
+        self.enterContext(patch.object(sfx.sp, 'check_output', return_value=info))
         self.enterContext(patch.object(sfx.sp, 'Popen', side_effect=launch))
         opts = sfx.options(dict(text='rain', settings=dict(duration=1)))
         stages = []
-        result = sfx.render(self.folder, 'small-q8', 'rain', opts, threading.Event(), stages.append)
+        result = sfx.render(self.folder, 'medium-f16', 'rain', opts, threading.Event(), stages.append)
         self.assertEqual(result['device'], 'cpu')
         self.assertEqual(stages, ['loading', 'vulkan', 'cpu', 'export'])
         stages.clear()
         with self.assertRaises(sfx.SfxError):
-            sfx.render(self.folder, 'small-q8', 'rain', dict(opts, device='vulkan'), threading.Event(), stages.append)
+            sfx.render(self.folder, 'medium-f16', 'rain', dict(opts, device='vulkan'), threading.Event(), stages.append)
         self.assertEqual(stages, ['loading', 'vulkan'])
+
+    def test_auto_rechecks_memory_on_driver_crash_and_limits_retries(self):
+        opts = sfx.options(dict(text='rain', settings=dict(duration=1)))
+        self.enterContext(patch.object(sfx.setup, 'installed', return_value=True))
+        low = dict(self.gpu, memory={'free_bytes': 5*2**30})
+        for failures, second_card, expected in [
+                ([-signal.SIGSEGV], self.gpu, ['vulkan','vulkan']),
+                ([0xc0000005], low, ['vulkan','cpu']),
+                ([-1073741819, 0xc0000005], self.gpu, ['vulkan','vulkan','cpu'])]:
+            with self.subTest(failures=failures, expected=expected):
+                attempts = []
+                statuses = iter([*failures, 0])
+                def launch(args, **kwargs):
+                    attempts.append(args[args.index('--backend')+1])
+                    code = next(statuses)
+                    if not code:
+                        self.raw(struct.pack('<hh', 50, -20)*44100)
+                    return nullcontext(Mock(returncode=code, poll=Mock(return_value=code)))
+
+                with patch.object(sfx, 'devices', side_effect=[[self.gpu],[second_card]]) as probe, \
+                        patch.object(sfx.sp, 'Popen', side_effect=launch):
+                    result = sfx.render(self.folder, 'medium-f16', 'rain', opts, threading.Event(), lambda _:None)
+                self.assertEqual(probe.call_count, 2)
+                self.assertEqual(attempts, expected)
+                self.assertEqual(result['device'], expected[-1])
 
 
 class SoundEffectJobs(unittest.TestCase):

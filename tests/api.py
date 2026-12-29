@@ -94,7 +94,7 @@ effects = call("GET", "/api/sfx")
 assert isinstance(state["total_mb"], (int, type(None)))
 assert effects["profiles"] == state["sfx"]["profiles"]
 assert [item["id"] for item in effects["profiles"]] == ["small-q8", "small-f16", "medium-q8", "medium-f16"]
-assert all(item["size"] > 0 and item["target_gib"] > 0 and isinstance(item["installed"], bool)
+assert all(item["size"] > 0 and 0 < item["min_free_mib"] < item["target_gib"]*1024 and isinstance(item["installed"], bool)
            for item in effects["profiles"])
 for action in ({"action":"install", "id":"../model"}, {"action":"download"}, {"action":"pause", "id":"x"}, []):
     call("POST", "/api/sfx", json.dumps(action).encode(), "application/json", status=400)

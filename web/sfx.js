@@ -13,6 +13,7 @@ const sfxUI=(()=>{
   };
   let model="", steps=8, timer, changing=false, signature, request=0;
   const profiles=()=>state.sfx?.profiles||[];
+  const gib=new Intl.NumberFormat(locale,{maximumFractionDigits:2});
   const fits=p=>p.id==="small-q8" || (state.sfx.gpu?.total_mb??state.total_mb)>=p.target_gib*1024-256;
   const profile=()=>profiles().find(p=>p.id===model);
   const size=p=>decimal(p.size/1e9,2)+" GB";
@@ -71,6 +72,10 @@ const sfxUI=(()=>{
       state.free_mb==null || state.sfx.gpu && !state.sfx.gpu.name.includes(state.device)?"":
         memory.format(state.free_mb/1024)+t(" GiB VRAM free")].filter(Boolean).join(" · ");
     $("sfxHint").textContent=progress || (needsSetup && error) || details;
+    $("sfxDeviceHint").textContent=device.value==="auto"
+      ? t("Automatic uses a dedicated Vulkan GPU with at least {n} GiB free at job start. Otherwise it uses the CPU.")
+        .replace("{n}",gib.format(active.min_free_mib/1024))
+      : t(device.value==="cpu"?"Processing on the CPU.":"Vulkan is required. CPU fallback is disabled.");
     make.disabled=previewOnly || !!submitting || !data.supported || (changing && needsSetup);
     make.formNoValidate=needsSetup;
     make.querySelector("span").textContent=t(needsSetup?(running?"Models":"Install effect model"):
