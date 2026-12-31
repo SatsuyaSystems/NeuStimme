@@ -314,7 +314,9 @@ async function refresh() {
     if (changed) renderVoices(voice.value || recalled("voice"));
     renderHistory();
     document.dispatchEvent(new Event("studio-state"));
-    showMessage("offline", state.ready ? "" : t("The speech model is not ready yet. NeuStimme will check again automatically."));
+    showMessage("offline", state.ready ? "" : !state.models.some(m=>m.installed)
+      ? t("No speech model installed. Download one via Voice studio → Speech model.")
+      : t("The speech model is not ready yet. NeuStimme will check again automatically."));
   } catch (error) {
     if (n !== requestNumber) return;
     state.ready = false;

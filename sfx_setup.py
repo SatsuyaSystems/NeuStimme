@@ -14,6 +14,8 @@ import threading
 import urllib.request
 import zipfile
 
+from model_files import remove_files
+
 ROOT = Path(__file__).resolve().parent
 RUNTIME = ROOT/'runtime/sfx'
 MODELS = ROOT/'models/sfx'
@@ -267,6 +269,15 @@ def start(profile):
         _STATUS.update(id=profile, status='installing', stage='runtime', bytes=0, total=0)
         _worker = threading.Thread(target=_run, args=(profile,), daemon=True)
         _worker.start()
+
+
+def uninstall(profile):
+    with _LOCK:
+        if _STATUS.get('status') == 'installing':
+            raise RuntimeError('A download is already running.')
+        remove_files([weights(profile), MODELS/(profile+'.verified')])
+        if _STATUS.get('id') == profile:
+            _STATUS.clear()
 
 
 def stop():

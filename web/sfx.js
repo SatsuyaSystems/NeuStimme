@@ -136,6 +136,7 @@ const sfxUI=(()=>{
         else fetchSetup({action:"install",id:model});
       };
       row.append(box,button);
+      if(p.installed) addModelDelete(row,p.name,()=>fetchSetup({action:"delete",id:p.id}),running || changing);
       return row;
     }));
   }
@@ -151,7 +152,12 @@ const sfxUI=(()=>{
       if(id!==request) return;
       state.sfx=result;
       changing=false;
-      update();
+      if(payload?.action==="delete" && model===payload.id) {
+        model=profiles().find(p=>p.installed)?.id || model;
+        changed();
+      } else {
+        update();
+      }
     } catch(error) {
       if(id!==request) return;
       changing=false;

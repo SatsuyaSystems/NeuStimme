@@ -130,7 +130,9 @@
     <section id="dialogEditor" hidden></section>
     <section class="workspace" id="designer" aria-labelledby="designerTitle" hidden>
       <section class="panel designEditor">
-        <h1 id="designerTitle"><svg aria-hidden="true"><use href="#i-spark"/></svg>Voice studio</h1>
+        <div class="row"><h1 id="designerTitle"><svg aria-hidden="true"><use href="#i-spark"/></svg>Voice studio</h1>
+          <button type="button" class="link" id="designModels" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-chip"/></svg>Speech model</button>
+        </div>
         <div class="designModes" role="group" aria-label="Voice studio">
           <button type="button" id="designPromptTab" aria-pressed="true" aria-controls="designPromptForm"><svg aria-hidden="true"><use href="#i-spark"/></svg>From prompt</button>
           <button type="button" id="designMixTab" aria-pressed="false" aria-controls="designBody"><svg aria-hidden="true"><use href="#i-sliders"/></svg>Blend &amp; refine</button>

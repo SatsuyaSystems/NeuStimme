@@ -381,6 +381,13 @@ const musicUI = (() => {
         else fetchMusic({action:"install",id});
       };
       line.append(box,button);
+      if(tool ? data.tool_weights?.[id] : installed) {
+        const label=id==="singing"?"SoulX-Singer SVC":name;
+        const note=id.startsWith("flash") ? t("Files used by other Flash variants will stay.") :
+          id==="stems" && data.tool_weights.singing ? t("Voice conversion will need HTDemucs again. SoulX-Singer SVC will stay installed.") :
+          id==="singing" && data.stems ? t("HTDemucs will stay installed.") : "";
+        addModelDelete(line,label,()=>fetchMusic({action:"delete",id}),changing || running,note);
+      }
       return line;
     }
     $("musicModelGuide").hidden=task!=="generate";
@@ -397,6 +404,10 @@ const musicUI = (() => {
     let error;
     try {
       state.music=await api("/api/music",payload?"POST":"GET",payload);
+      if(payload?.action==="delete" && model===payload.id && task==="generate") {
+        model=profiles().find(p=>p.installed)?.id || model;
+        save();
+      }
     } catch(e) {error=e.message}
     finally {
       changing=false;

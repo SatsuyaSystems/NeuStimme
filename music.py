@@ -32,7 +32,7 @@ class MusicError(Exception):
 
 def state():
     return dict(setup.state(), stems=tools.installed(), singing=tools.installed(voice=True),
-                resident=RESIDENT.status())
+                resident=RESIDENT.status(), tool_weights={key: tools.tool_files(key)[1].is_file() for key in setup.TOOLS})
 
 
 def options(fields):

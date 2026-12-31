@@ -241,6 +241,10 @@ input::file-selector-button{color:var(--accent);background:var(--accentbg);paddi
 .variant{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--edge);background:var(--field);padding:11px 14px;border-radius:12px}
 .variant.selected{border-color:var(--accent);background:var(--accentbg)}
 .variant button{font-size:13px;padding:8px 11px}
+.variant:has(.deleteModel){flex-wrap:wrap}
+.variant:has(.deleteModel)>:first-child{flex:1 1 175px;min-width:0;overflow-wrap:anywhere}
+.variant .deleteModel{color:var(--red);padding:8px}
+.variant .deleteModel:hover:enabled{color:var(--red);background:var(--danger)}
 .variant strong{font-size:14px}
 #models .meta{font-size:12px}
 #modelMemory,#transfer{color:var(--accent);font-weight:550;margin:8px 0}

@@ -34,6 +34,8 @@ import sfx_setup
 import mix_encode
 import mix_projects
 import speech
+from model_files import remove_files
+from transcribe import MODEL as WHISPER_MODEL
 
 DATA = Path(os.environ.get("NEUSTIMME_DATA", ROOT / "data")).resolve()
 VOICES, CLIPS = DATA / 'voices', DATA / 'clips'
@@ -202,7 +204,41 @@ def model_state():
         if status.get('state')=='downloading':
             part=model_path(status['name']).with_suffix('.gguf.part')
             status['bytes']=part.stat().st_size if part.is_file() else 0
-        return dict(models=catalog,download=status)
+        return dict(models=catalog,download=status,whisper_installed=WHISPER_MODEL.is_file())
+
+def uninstall_model(kind, name):
+    catalogs = {'speech': (*MODELS, 'whisper'), 'music': (*music_setup.PROFILES, *music_setup.TOOLS),
+                'sfx': tuple(sfx_setup.PROFILES)}
+    if not isinstance(name,str) or name not in catalogs[kind]:
+        raise Problem('Unknown model.')
+    # Serialize deletion with job submission and engine reuse. Do not interrupt
+    # an active render, transcription, benchmark or a queued job's dependencies.
+    with WRITE:
+        if PENDING or WHISPER_LOCK.locked() or not LOCK.acquire(blocking=False):
+            raise Problem('Wait for queued jobs and transcription to finish before deleting a model.',409)
+        try:
+            if kind=='music':
+                if (music.RESIDENT.status() or {}).get('model')==name:
+                    music.RESIDENT.stop()
+                music_setup.uninstall(name)
+            elif kind=='sfx':
+                sfx_setup.uninstall(name)
+            elif name=='whisper':
+                remove_files([WHISPER_MODEL])
+            else:
+                if DOWNLOAD.get('name')==name and DOWNLOAD.get('state') in ('downloading','verifying'):
+                    raise Problem('A download is already running.',409)
+                if RESIDENT.status()['model']==name:
+                    RESIDENT.stop()
+                remove_files([model_path(name)])
+                if DOWNLOAD.get('name')==name:
+                    DOWNLOAD.clear()
+        except RuntimeError as exc:
+            raise Problem(str(exc),409) from exc
+        except (OSError,ValueError,TypeError,KeyError,AttributeError) as exc:
+            raise Problem('Could not delete the model. Check the model files and permissions.',409) from exc
+        finally:
+            LOCK.release()
 
 def start_download(name):
     if not isinstance(name,str) or name not in MODELS: raise Problem('Unknown model.')
@@ -1548,6 +1584,9 @@ class Handler(BaseHTTPRequestHandler):
                 if master: return self.json(self.save_audio('master',master[1]),201)
             if p=='/api/sfx' and mime=='application/json':
                 fields=json.loads(self.body(256))
+                if isinstance(fields,dict) and fields.get('action')=='delete':
+                    uninstall_model('sfx',fields.get('id'))
+                    return self.json(sfx.state())
                 if fields=={'action':'pause'}:
                     sfx_setup.stop()
                 elif isinstance(fields,dict) and fields.get('action')=='install':
@@ -1559,6 +1598,9 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/api/music' and mime=='application/json':
                 fields=json.loads(self.body(256))
                 if not isinstance(fields,dict): raise Problem('Invalid input.')
+                if fields.get('action')=='delete':
+                    uninstall_model('music',fields.get('id'))
+                    return self.json(music.state())
                 if fields.get('action')=='stop':
                     music_setup.stop()
                 elif fields=={'action':'unload'}:
@@ -1606,6 +1648,9 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/api/models' and mime=='application/json':
                 fields=json.loads(self.body(256))
                 if not isinstance(fields,dict): raise Problem('Invalid input.')
+                if fields.get('action')=='delete':
+                    uninstall_model('speech',fields.get('name'))
+                    return self.json(model_state())
                 if fields.get('action')=='pause':
                     with WRITE:
                         if DOWNLOAD.get('state')=='downloading': STOP_DOWNLOAD.set()

@@ -346,6 +346,24 @@ window.addEventListener("pageshow",e=>{if(e.persisted)connect()});
 let chosenModel=recalled("model") || "Q4_K_M";
 let monitorDownload, lastCatalog="";
 const decimal=(n,digits=1)=>n.toLocaleString(locale,{minimumFractionDigits:digits,maximumFractionDigits:digits});
+function addModelDelete(row,name,remove,disabled=false,note="") {
+  if(previewOnly) return;
+  const button=document.createElement("button");
+  button.type="button";
+  button.className="icon deleteModel";
+  button.title=t("Delete model · {name}").replace("{name}",name);
+  button.setAttribute("aria-label",button.title);
+  button.innerHTML='<svg aria-hidden="true"><use href="#i-trash"/></svg>';
+  button.disabled=disabled;
+  button.onclick=async()=>{
+    const message=t("Delete {name} from disk? Saved voices, recordings and projects will stay.").replace("{name}",name);
+    if(!confirm([message,note].filter(Boolean).join("\n\n"))) return;
+    button.disabled=true;
+    try { await remove(); }
+    finally { button.disabled=disabled; }
+  };
+  row.append(button);
+}
 function selectModel(name){
   if(!state.models?.some(m=>m.name===name && m.installed)) {
     showMessage("err",t("Model not installed."));
@@ -363,13 +381,16 @@ function modelMemory(){
 function renderModels(){
   const {models,download:dl={}}=state;
   if(!models)return;
-  if(!models.some(m=>m.name===chosenModel && m.installed))
+  if(!models.some(m=>m.name===chosenModel && m.installed)) {
     chosenModel=models.find(m=>m.installed)?.name||"Q4_K_M";
+    remember("model",chosenModel);
+  }
   const running=["downloading","verifying"].includes(dl.state);
   const target=models.find(m=>m.name===dl.name);
   const progress=target && running ? decimal(100*(dl.bytes||0)/target.size)+" %":"";
-  $("activeModel").textContent=running?dl.name+" · "+(dl.state==="verifying"?t("Verifying …"):progress):chosenModel;
-  $("modelBadge").textContent=chosenModel;
+  const activeName=models.some(m=>m.installed)?chosenModel:t("Not installed");
+  $("activeModel").textContent=running?dl.name+" · "+(dl.state==="verifying"?t("Verifying …"):progress):activeName;
+  $("modelBadge").textContent=activeName;
   const messages={
     paused:t("Paused. You can resume the download."),
     invalid:t("Checksum mismatch. Please download the model again."),
@@ -380,7 +401,7 @@ function renderModels(){
   modelMemory();
   clearTimeout(monitorDownload);
   if(running)monitorDownload=setTimeout(fetchModels,1200);
-  const key=JSON.stringify([models,chosenModel,dl.state,dl.name,previewOnly]);
+  const key=JSON.stringify([models,chosenModel,dl.state,dl.name,previewOnly,state.whisper_installed]);
   if(key===lastCatalog)return;
   lastCatalog=key;
   $("variants").replaceChildren(...models.map(m=>{
@@ -409,8 +430,19 @@ function renderModels(){
       button.disabled=false;
     };
     row.append(info,button);
+    if(m.installed) addModelDelete(row,"S2 Pro · "+m.name,()=>fetchModels({action:"delete",name:m.name}),active);
     return row;
   }));
+  if(state.whisper_installed) {
+    const row=document.createElement("div");
+    row.className="variant";
+    const title=document.createElement("strong");
+    title.textContent="Whisper Base · Q5_1";
+    row.append(title);
+    addModelDelete(row,title.textContent,()=>fetchModels({action:"delete",name:"whisper"}),false,
+      t("The next transcription will download Whisper again."));
+    $("variants").append(row);
+  }
 }
 async function fetchModels(payload){
   try{
@@ -418,13 +450,13 @@ async function fetchModels(payload){
     Object.assign(state,reply);
     showMessage("modelError");
     renderModels();
-    if(reply.download.state==="done" && !state.ready)refresh();
+    if(payload?.action==="delete" || (reply.download.state==="done" && !state.ready)) await refresh();
   }catch(e){
     showMessage("modelError",e.message);
     if(!payload)monitorDownload=setTimeout(fetchModels,4000);
   }
 }
-$("openModels").onclick=()=>{$("models").showModal();fetchModels()};
+$("openModels").onclick=$("designModels").onclick=()=>{$("models").showModal();fetchModels()};
 choosePlayback(recalled("playback"),true);
 modified();
 document.addEventListener("DOMContentLoaded",()=>{

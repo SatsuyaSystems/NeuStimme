@@ -39,6 +39,7 @@ body:has(#readOnly:not([hidden])) .editVoice{display:none}
 #libraryDesigner:hover{background:var(--hover)}
 #designer{grid-template-areas:"editor controls" "player player"}
 .designEditor{grid-area:editor;container-type:inline-size}
+.designEditor>.row{flex-wrap:wrap}
 .designLibrary{grid-area:controls;display:flex;flex-direction:column;gap:14px}
 .designLibrary>.row{flex-wrap:wrap}
 #designLibraryList{min-height:0;flex:1 1 0;overflow-y:auto;scrollbar-width:thin}

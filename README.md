@@ -39,6 +39,12 @@ cd NeuStimme
 
 For NVIDIA use `./install.sh` instead of `./install.sh --cpu`. This downloads the project-local CUDA 13.2 toolchain, CMake and Ninja. A compatible NVIDIA driver and host compiler are required. The build targets the local GPU by default. To specify a target, for example on an RTX 5070 Laptop, use `CUDA_ARCH=120a-real ./install.sh --rebuild`. Use `./stop.sh` to stop the user service, or **Ctrl+C** in foreground mode.
 
+## Delete models
+
+Use the trash button next to an installed model and confirm its name. Open **Voice studio → Speech model** for S2 and Whisper, **Music → Models** for music models, HTDemucs and SoulX-Singer SVC, or **Effects → Models** for sound effects. Let pending jobs and transcription finish first. Saved voices, recordings, projects and shared files stay on disk.
+
+You can remove the last speech model and still launch NeuStimme. Download an S2 variant again to generate speech. Whisper downloads automatically on the next transcription. Singing voice conversion requires both HTDemucs and SoulX-Singer SVC.
+
 ## Language and model selection
 
 The interface starts in **English**. Switch between **EN** and **DE** in the top bar. The browser remembers the choice, and switching keeps your script. The language of the spoken text is independent of the interface language.

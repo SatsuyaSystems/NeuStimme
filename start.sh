@@ -4,7 +4,7 @@ umask 077
 cd -- "$(dirname -- "$0")"
 url=http://127.0.0.1:7860
 unit=neustimme-studio.service
-if [[ ! -x build/s2 || ! -r models/s2-pro-q4_k_m.gguf ]]; then
+if [[ ! -x build/s2 ]]; then
   echo 'Bitte zuerst ./install.sh ausführen.' >&2
   exit 1
 fi

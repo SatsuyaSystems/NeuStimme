@@ -39,6 +39,12 @@ cd NeuStimme
 
 Für NVIDIA ersetze `./install.sh --cpu` durch `./install.sh`. Das Skript installiert CUDA 13.2, CMake und Ninja im Projektordner. Du brauchst einen passenden NVIDIA-Treiber und einen kompatiblen C++-Compiler. Standardmäßig erkennt das Skript die lokale GPU. Auf einer RTX 5070 Laptop kannst du das Ziel auch mit `CUDA_ARCH=120a-real ./install.sh --rebuild` vorgeben. Zum Beenden des Benutzerdienstes nutze `./stop.sh`, im Vordergrund **Strg+C**.
 
+## Modelle löschen
+
+Klicke beim installierten Modell auf den Papierkorb und bestätige den Namen. Du findest die Liste unter **StimmenStudio → Sprachmodell** (S2 und Whisper), **Musik → Modelle** (einschließlich HTDemucs und SoulX-Singer SVC) und **Effekte → Modelle**. Beende vorher laufende Aufträge und Transkriptionen. Stimmen, Aufnahmen, Projekte und gemeinsam genutzte Dateien bleiben erhalten.
+
+Du kannst auch das letzte Sprachmodell löschen. NeuStimme startet weiterhin. Lade für neue Sprachaufnahmen wieder eine S2-Variante herunter. Whisper wird bei der nächsten Transkription automatisch geladen. Für die Gesangsumwandlung müssen sowohl HTDemucs als auch SoulX-Singer SVC installiert sein.
+
 ## Sprache und Modell auswählen
 
 Die Oberfläche startet auf **Englisch**. Wähle oben **DE** für Deutsch oder **EN** für Englisch. Der Browser merkt sich die Auswahl. Dein Text bleibt beim Wechsel erhalten. Die gesprochene Sprache richtet sich nach dem eingegebenen Text.

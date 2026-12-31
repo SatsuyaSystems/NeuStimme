@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent
 if __name__ == '__main__' and sys.flags.isolated:
     sys.path.insert(0, str(ROOT))
 from music_setup import MODELS, RELEASE, RUNTIME, SUPPORTED
+from model_files import remove_files
 
 DIRECTORY = MODELS / 'audio.cpp'
 SERVER = RUNTIME / 'audio.cpp' / ('audiocpp_server.exe' if os.name == 'nt' else 'audiocpp_server')
@@ -44,6 +45,20 @@ def recipes(voice):
         recipe = dict(backend='cpu', path=filename, family=item['family'],
                       kind=item['kind'], license=item['license'])
         yield item, DIRECTORY / filename, DIRECTORY / (name + '.json'), recipe
+
+
+def tool_files(profile):
+    # Voice conversion installs both tools, but each has its own weights.
+    if profile not in ('stems', 'singing'):
+        raise ValueError('Unknown music profile.')
+    return list(recipes(profile == 'singing'))[-1]
+
+
+def uninstall(profile):
+    _, weights, config, recipe = tool_files(profile)
+    if config.exists() and json.loads(config.read_text(encoding='utf-8')) != recipe:
+        raise ValueError('Unexpected tool recipe')
+    remove_files([weights, config])
 
 
 def installed(voice=False):

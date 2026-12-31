@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import signal
 import subprocess as sp
 import sys
@@ -12,6 +13,8 @@ import tempfile
 import threading
 import time
 import zipfile
+
+from model_files import remove_files
 
 ROOT = Path(__file__).resolve().parent
 WINDOWS = sys.platform == 'win32'
@@ -150,6 +153,64 @@ def _ensure_cli(log):
         binary.replace(CLI)
 
 
+def _weights(profile, lm=None):
+    if profile.startswith('flash'):
+        if not isinstance(lm, str) or not re.fullmatch(r'lm(?:-[a-z0-9_]+)*', lm):
+            raise ValueError('Unknown Flash precision')
+        return [f'{lm}/model.safetensors', 'dit/weights.safetensors', 'decoder/weights.safetensors']
+    if profile == 'step-turbo':
+        return ['step15/acestep-5Hz-lm-0.6B/model.safetensors', 'step15/acestep-v15-turbo/model.safetensors',
+                'step15/Qwen3-Embedding-0.6B/model.safetensors', 'step15/vae/diffusion_pytorch_model.safetensors']
+    if profile == 'yue2':
+        return ['yue2/model.safetensors', 'yue2/vae/model.safetensors']
+    raise ValueError('Unknown music profile.')
+
+
+def _profile_weights(profile):
+    # The Auto profile can have the same LM as an explicit precision.
+    marker = CLI.parent/f'{profile}.json'
+    if not marker.is_file():
+        return set()
+    recorded = json.loads(marker.read_text(encoding='utf-8'))['weights']
+    lm = next((name.split('/')[0] for name in recorded if name.startswith('lm')), None)
+    files = set(_weights(profile, lm))
+    if files != set(recorded):
+        raise ValueError('Unexpected model manifest')
+    return files
+
+
+def uninstall(profile):
+    with _LOCK:
+        if _STATUS.get('status') == 'installing':
+            raise RuntimeError('Music setup is already running.')
+        if profile in TOOLS:
+            import music_tools
+            music_tools.uninstall(profile)
+        else:
+            files = _profile_weights(profile)
+            if profile.startswith('flash'):
+                for other in PROFILES:
+                    if other != profile and other.startswith('flash'):
+                        files -= _profile_weights(other)
+            paths = [MODELS/name for name in files]
+            # Keep custom files and the common runtime. Remove only companion
+            # files in the individual model folders whose weights are going away.
+            for weight in paths.copy():
+                folder = weight.parent
+                if folder.name.startswith('lm'):
+                    paths.extend([folder/'loop/weights.safetensors', folder/'loop/config.json'])
+                if folder.name == 'dit':
+                    paths.extend(folder/'tokenizer'/name for name in
+                                 ('vocab.json','merges.txt','tokenizer.json','tokenizer_config.json'))
+                paths.extend(folder/name for name in (
+                    'config.json','vocab.json','merges.txt','tokenizer.json','tokenizer_config.json',
+                    'special_tokens_map.json','added_tokens.json','chat_template.jinja',
+                    'preprocessor_config.json','processor_config.json','silence_latent.pt'))
+            remove_files([*paths, CLI.parent/f'{profile}.json'])
+        if _STATUS.get('id') == profile:
+            _STATUS.clear()
+
+
 def _prepare(profile, log):
     if profile in TOOLS:
         _run([sys.executable, '-I', ROOT/'music_tools.py'] + (['--voice'] if profile == 'singing' else []), log)
@@ -172,12 +233,7 @@ def _prepare(profile, log):
         wanted = {'flash-int4': 'lm-int4', 'flash-int8': 'lm-int8', 'flash-bf16': 'lm'}
         if profile in wanted and lm != wanted[profile]:
             raise ValueError('Requested precision was not available')
-        files = [f'{lm}/model.safetensors', 'dit/weights.safetensors', 'decoder/weights.safetensors']
-    elif profile == 'step-turbo':
-        files = ['step15/acestep-5Hz-lm-0.6B/model.safetensors', 'step15/acestep-v15-turbo/model.safetensors',
-                 'step15/Qwen3-Embedding-0.6B/model.safetensors', 'step15/vae/diffusion_pytorch_model.safetensors']
-    else:
-        files = ['yue2/model.safetensors', 'yue2/vae/model.safetensors']
+    files = _weights(profile, lm if profile.startswith('flash') else None)
     # Record only verified installations, and notice a removed runtime or truncated weights.
     weights = {name: (MODELS/name).stat().st_size for name in files}
     if not Path(report['python']).is_file() or not all(weights.values()):
