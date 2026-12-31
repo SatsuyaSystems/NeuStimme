@@ -43,6 +43,8 @@ jobs:
         run: node tests/sfx_layers.js
       - name: Test speech text selection
         run: node tests/speech.js
+      - name: Test local voice blending and variations
+        run: node tests/voice_designer.js
       - name: Test pronunciations and section emotions
         run: python -I -X utf8 -m unittest discover -s tests -p "test_speech*.py"
       - name: Test speech memory planning, the dialogue queue and voice edits

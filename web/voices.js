@@ -1,5 +1,24 @@
 "use strict";
 
+function voiceWav(pcm) {
+  const rate = 44100;
+  const data = new ArrayBuffer(44 + pcm.length*2);
+  const view = new DataView(data);
+  const word = (offset, value) => view.setUint16(offset,value,true);
+  const number = (offset, value) => view.setUint32(offset,value,true);
+  const tag = (offset, text) => {
+    for (let i=0;i<text.length;i++) view.setUint8(offset+i,text.charCodeAt(i));
+  };
+  tag(0,"RIFF"); number(4,data.byteLength-8); tag(8,"WAVEfmt "); number(16,16);
+  word(20,1); word(22,1); number(24,rate); number(28,rate*2); word(32,2); word(34,16);
+  tag(36,"data"); number(40,pcm.length*2);
+  for (let i=0;i<pcm.length;i++) {
+    const value = Math.max(-32768, Math.min(32767, Math.round(pcm[i]*32768)));
+    view.setInt16(44+2*i,value,true);
+  }
+  return new Blob([data],{type:"audio/wav"});
+}
+
 // Keep the source in the browser. The preview, Whisper and the server get the same WAV.
 const openVoiceEditor = (() => {
   const dialog = $("upload"), form = $("uploadForm"), mic = $("recordVoice");
@@ -39,30 +58,12 @@ const openVoiceEditor = (() => {
     sampleUrl = "";
   }
 
-  function wavBlob(pcm) {
-    const data = new ArrayBuffer(44 + pcm.length*2);
-    const view = new DataView(data);
-    const word = (offset, value) => view.setUint16(offset,value,true);
-    const number = (offset, value) => view.setUint32(offset,value,true);
-    const tag = (offset, text) => {
-      for (let i=0;i<text.length;i++) view.setUint8(offset+i,text.charCodeAt(i));
-    };
-    tag(0,"RIFF"); number(4,data.byteLength-8); tag(8,"WAVEfmt "); number(16,16);
-    word(20,1); word(22,1); number(24,rate); number(28,rate*2); word(32,2); word(34,16);
-    tag(36,"data"); number(40,pcm.length*2);
-    for (let i=0;i<pcm.length;i++) {
-      const value = Math.max(-32768, Math.min(32767, Math.round(pcm[i]*32768)));
-      view.setInt16(44+2*i,value,true);
-    }
-    return new Blob([data],{type:"audio/wav"});
-  }
-
   function selection(s) {
     clearTimeout(s.timer);
     if (!s.clip) {
       // A metadata-only edit keeps the original WAV byte-for-byte, including its sample rate.
       s.clip = s.original && s.left===0 && s.right===s.audio.length
-        ? s.original : wavBlob(s.audio.subarray(s.left,s.right));
+        ? s.original : voiceWav(s.audio.subarray(s.left,s.right));
       clearSample();
       sampleUrl = URL.createObjectURL(s.clip);
       sample.src = sampleUrl;

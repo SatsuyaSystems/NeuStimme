@@ -183,7 +183,7 @@ function showState() {
   $("generate").querySelector("span").textContent = busy ? t("Add to queue") : t("Generate speech");
   $("language").disabled = generating;
   if (state.models) renderModels();
-  for (const button of document.querySelectorAll("#add,#newVoice,.remove:not(#mixDeleteTrack),.editVoice")) {
+  for (const button of document.querySelectorAll("#add,#newVoice,#openDesigner,#libraryDesigner,.remove:not(#mixDeleteTrack),.editVoice")) {
     button.disabled=previewOnly || (busy && (button.id==="deleteVoice" || button.closest(".voiceItem")!==null));
   }
   deviceInfo();

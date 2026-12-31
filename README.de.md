@@ -85,6 +85,16 @@ Die Automatik kann bei wenig Grafikspeicher auf die CPU wechseln. Vor dem nächs
 - Beginne mit automatischer Berechnung. Bei knappem VRAM kann die CPU Teile übernehmen. Die reine CPU-Berechnung kann lange dauern. Tempo und Tonhöhe werden in die WAV-Datei übernommen.
 - Beim Löschen einer Stimme verschwinden Aufnahme, Abschrift und Profil. Bereits erzeugte WAV-Dateien kannst du im Verlauf separat löschen.
 
+## Stimmen-Designer
+
+Öffne **Sprache → Stimme & Klang → Stimmen-Designer** oder **Stimmen → Stimmen-Designer**. Der Designer läuft im lokalen Browser und braucht weder einen Download noch eine GPU. Verwende eigene oder freigegebene Aufnahmen mit klarer Sprache und möglichst wenig Hintergrundgeräuschen.
+
+1. Wähle **Stimme A** als Vorlage. Für eine Variation genügt diese eine Stimme. Für eine Mischung wählst du zusätzlich **B** oder **B und C**. Die Aufnahmen dürfen unterschiedlich lang sein und verschiedene Texte enthalten.
+2. Stelle die Anteile ein, etwa 50 % A, 30 % B und 20 % C. Beim Verschieben eines Reglers teilen sich die übrigen Stimmen den Rest proportional. Die Prozentwerte steuern die mittlere Tonlage und die spektrale Klangfarbe. **Wortlaut, Abschrift und Sprechrhythmus stammen immer von A**, auch bei 0 % A. Das Ergebnis ist eine einzelne bearbeitete Aufnahme. Wie stark sie einer Person ähnelt, lässt sich nicht in Prozent vorhersagen.
+3. Passe Tonhöhe, Formanten, Helligkeit, Resonanz, Rauheit und Tempo an. **Jünger** und **Reifer** sind Voreinstellungen für diese Regler. Die Formanten verschieben die Resonanzfrequenzen der Stimme. Beginne mit kleinen Änderungen. Extreme Werte können künstlich klingen. Das Tempo bleibt so begrenzt, dass die vollständige Referenz 1–60 Sekunden lang ist.
+4. Wähle **Vorschau erstellen** für die genaue Einstellung oder unter **Varianten** 2, 4 oder 8 Fassungen und eine Variationsstärke. Die Nummern spielen die jeweilige Variante ab und zeigen ihre Einstellungen. Speichere deine Favoriten vor einer Änderung der Klangregler, einer neuen Berechnung oder dem Schließen des Designers.
+5. Gib einen Namen ein und klicke auf **Als neue Stimme speichern**. Die Vorschau wird mit der Abschrift von A als eigenständige Stimme gespeichert und ausgewählt. Die Originale bleiben unverändert. Du kannst weitere Varianten derselben Serie einzeln speichern. Das S2-Profil entsteht bei der ersten Sprachsynthese. Bei neuem Text kann der Klang von der Referenz abweichen.
+
 ## Warteschlange und Dialoge
 
 - Während das Studio rechnet, kannst du Text und Einstellungen ändern und mit **Einreihen** weitere Aufträge absenden. Die Warteschlange fasst bis zu 50 wartende Aufträge. Jeder lässt sich separat abbrechen. Eingereihte Live-Aufnahmen landen ohne automatische Wiedergabe im Verlauf. Eingereichte Aufträge bleiben beim Neuladen der Seite erhalten. Das Beenden des lokalen Servers löscht die Warteschlange.

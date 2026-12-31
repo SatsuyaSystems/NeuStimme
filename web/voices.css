@@ -32,3 +32,53 @@ body:has(#readOnly:not([hidden])) .editVoice{display:none}
  #voiceTrim{padding-inline:9px}
  .voiceBounds{column-gap:12px}
 }
+
+.voiceLinks{flex-wrap:wrap;gap:6px}
+.voiceLinks label{margin-right:auto}
+#libraryDesigner{margin:8px 0}
+#designer{width:min(740px,96vw);padding:20px 24px}
+#designer>.row{position:sticky;top:-20px;z-index:1;background:var(--sheet);margin:-20px 0 -4px;padding:14px 0 6px}
+#designer label{margin:0;font-size:13px}
+#designControls{padding:0;border:0;margin:0;min-width:0}
+#designer select{appearance:auto;padding:6px 9px;height:38px;font-size:14px}
+#designSources{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.designSource{background:var(--field);border:1px solid var(--edge);border-radius:12px;padding:6px 12px 10px}
+.designSource:nth-child(2){--accent:var(--mint)}
+.designSource:nth-child(3){--accent:var(--blue)}
+.designSource .icon{color:var(--accent);padding:6px}
+.designSource label{color:var(--accent)}
+.designSource select{background:var(--sheet);margin:3px 0 10px}
+.designSource input{min-width:0;margin:0}
+.designSource output{background:none;min-width:5ch;padding:0;text-align:right}
+.designSource:has(select:disabled){opacity:.6}
+#designer .slider input:disabled{opacity:.5;cursor:default}
+.designTools{margin:14px 0 12px}
+.designTools .outline{font-size:13px;padding:5px 10px}
+#designSliders{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 30px}
+#designSliders input,#designStrength{margin:4px 0 0}
+.designBatch{display:flex;align-items:end;gap:20px;padding-top:14px;border-top:1px solid var(--edge);margin-top:16px;flex-wrap:wrap}
+.designBatch>div:first-child{flex:1 1 155px}
+#designCount{margin-top:4px}
+#designStrengthBox{flex:2 1 190px}
+#designRender{min-height:40px;padding:8px 15px}
+#designWorking,#designResults{margin-top:14px;border-top:1px solid var(--edge);padding-top:14px;scroll-margin-block:60px 20px}
+#designProgress,#designSaved{font-size:13px;color:var(--mint);overflow-wrap:anywhere}
+#designResults>.row,#designChoices{flex-wrap:wrap}
+#designChoices{gap:5px}
+#designChoices button{font:13px var(--mono);background:var(--soft);width:32px;height:30px}
+#designChoices button[aria-pressed=true]{color:var(--oncta);background:var(--cta)}
+#designSave label,#designSaved{margin:8px 0 4px}
+#designSave input{height:42px}
+#designSave button{height:42px}
+@media(max-width:620px){
+ #designer{padding:14px}
+ #designer>.row{top:-14px;margin-top:-14px;padding-top:8px}
+ #designSources{grid-template-columns:1fr;gap:6px}
+ .designSource{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4px 10px;padding:7px 10px}
+ .designSource select{margin:0}
+ .designSource .row:last-child{grid-column:1/-1}
+ #designSliders{gap:10px 16px}
+ #designSliders .row{flex-direction:column;align-items:start;gap:3px}
+ .designBatch,#designSave .row{flex-wrap:wrap;gap:10px}
+ #designRender,#designSubmit{width:100%}
+}

@@ -85,6 +85,16 @@ Automatic mode can fall back to the CPU when VRAM is low. It checks whether the 
 - Start with automatic compute selection. It can offload work to the CPU when VRAM is scarce. CPU-only rendering may be slow. The saved WAV includes the selected speed and pitch.
 - Deleting a voice removes its local reference, transcript and profile. Previously generated clips remain in history until deleted separately.
 
+## Voice designer
+
+Open **Speech → Voice & sound → Voice designer** or **Voices → Voice designer**. Processing runs in the local browser without downloads or a GPU. Use clear recordings you own or have permission to use, with minimal background noise.
+
+1. Choose **Voice A** as the source. For variations, one voice is enough. For a blend, also select **B** or **B and C**. Recordings can differ in length and wording.
+2. Set the shares, for example 50% A, 30% B and 20% C. Moving one slider distributes the remaining share proportionally. Percentages control the typical pitch and spectral colour of the blend. **Words, transcript and speech rhythm always come from A**, even at 0% A. The result is a single processed recording. Perceived speaker similarity cannot be predicted as a percentage.
+3. Adjust pitch, formants, brightness, resonance, roughness and speed. **Younger** and **Mature** are presets for these controls. Formants shift the voice's resonant frequencies. Start with small adjustments. Extreme values may sound artificial. Speed is limited to keep the complete reference within 1–60 seconds.
+4. Choose **Create preview** for the exact settings or select 2, 4 or 8 **Variations** and adjust the strength. The numbered buttons play each take and show its settings. Save favourites before adjusting sound or blend sliders, generating again or closing the designer.
+5. Enter a name and choose **Save as new voice**. The preview and A's transcript become an independent, selected voice. The originals stay unchanged. You can save several takes from the same batch individually. S2 creates a profile on first use for speech. New text may sound different from the reference.
+
 ## Queue and dialogues
 
 - While a recording is running, edit the script and settings and choose **Add to queue**. Up to 50 jobs can wait. Cancel any job individually. Queued Live recordings are saved to history without autoplay. Submitted jobs survive a page reload. Stopping the local server clears the queue.
