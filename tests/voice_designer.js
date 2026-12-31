@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const {voiceShares} = require("../web/voice-designer.js");
+const {voiceShares,variationValues} = require("../web/voice-designer.js");
 const {profile,mixProfiles,render} = require("../web/voice-morph.js");
 
 assert.deepEqual(voiceShares([0,0,0],[0],null),[100,0,0]);
@@ -15,6 +15,22 @@ for (const active of [[0,1],[0,2],[0,1,2]]) {
     assert.equal(w[i],share);
     assert.ok(w.every((x,j)=>Number.isInteger(x) && x>=0 && (!x || active.includes(j))));
   }
+}
+
+assert.deepEqual(variationValues(-1.5,-6,6,.5,0,4),[-1.5,-1.5,-1.5,-1.5]);
+assert.deepEqual(variationValues(103,80,120,1,15,1),[103]);
+for (const count of [2,4,8]) {
+  for (const center of [-6,-.5,0,6]) {
+    const values = variationValues(center,-6,6,.5,4,count);
+    assert.equal(new Set(values).size,count);
+    assert.ok(values.every(x=>Number.isInteger(2*x) && x>=-6 && x<=6 && Math.abs(x-center)<=4));
+  }
+  const rasp = variationValues(0,0,100,1,25,count);
+  assert.equal(new Set(rasp).size,count);
+  assert.ok(rasp.every(x=>x>=0 && x<=25));
+  const edge = variationValues(6,-6,6,.5,.2,count);
+  assert.equal(new Set(edge).size,count);
+  assert.ok(edge.every(x=>x>=6-.5*(count-1) && x<=6));
 }
 
 const rate = 44100;

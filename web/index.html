@@ -95,6 +95,7 @@
       <span class="model" id="musicBadge" hidden></span>
       <div class="studioSwitch" role="group" aria-label="Studio mode">
         <button type="button" id="openSpeech" aria-pressed="true" aria-controls="studio dialogEditor"><svg aria-hidden="true"><use href="#i-voice"/></svg>Speech</button>
+        <button type="button" id="openVoiceStudio" aria-pressed="false" aria-controls="designer"><svg aria-hidden="true"><use href="#i-spark"/></svg>Voice studio</button>
         <button type="button" id="openMusic" aria-pressed="false" aria-controls="music"><svg aria-hidden="true"><use href="#i-music"/></svg>Music</button>
         <button type="button" id="openMix" aria-pressed="false" aria-controls="mix"><svg aria-hidden="true"><use href="#i-studio"/></svg>Studio</button>
         <button type="button" id="openSfx" aria-pressed="false" aria-controls="sfx" title="Sound effects"><svg aria-hidden="true"><use href="#i-sfx"/></svg>Effects</button>
@@ -127,6 +128,89 @@
       </div>
     </template>
     <section id="dialogEditor" hidden></section>
+    <section class="workspace" id="designer" aria-labelledby="designerTitle" hidden>
+      <section class="panel designEditor">
+        <h1 id="designerTitle"><svg aria-hidden="true"><use href="#i-spark"/></svg>Voice studio</h1>
+        <div class="designModes" role="group" aria-label="Voice studio">
+          <button type="button" id="designPromptTab" aria-pressed="true" aria-controls="designPromptForm"><svg aria-hidden="true"><use href="#i-spark"/></svg>From prompt</button>
+          <button type="button" id="designMixTab" aria-pressed="false" aria-controls="designBody"><svg aria-hidden="true"><use href="#i-sliders"/></svg>Blend &amp; refine</button>
+        </div>
+        <form id="designPromptForm">
+          <fieldset id="designPromptFields">
+            <div class="row"><label for="designPrompt">Voice description</label><span class="meta" id="designPromptLength"></span></div>
+            <textarea id="designPrompt" required maxlength="160" rows="3" placeholder="A warm, low voice with a gentle rasp, speaking slowly and clearly."></textarea>
+            <div class="designPresets">
+              <button type="button" class="outline" id="designNarrator">Storyteller</button>
+              <button type="button" class="outline" id="designHost">Radio host</button>
+              <button type="button" class="outline" id="designWhisper">Soft whisper</button>
+            </div>
+            <div class="row"><label for="designSample">Sample text</label><span class="meta" id="designSampleLength"></span></div>
+            <textarea id="designSample" required maxlength="160" rows="2">There was still mist over the lake this morning. Then, all of a sudden, the sun came out.</textarea>
+            <div class="designPromptActions">
+              <div><label for="designBase">Starting voice</label><select id="designBase"></select></div>
+              <button type="submit" class="primary" id="designGenerate"><svg aria-hidden="true"><use href="#i-spark"/></svg><span>Generate voice</span></button>
+            </div>
+            <p class="meta">S2 generates a local recording and adds it to history. Try a short description of the sound and delivery.</p>
+          </fieldset>
+        </form>
+        <div id="designEmpty" hidden>
+          <p class="description">Generate a voice from a prompt or add your own recording to start mixing.</p>
+        </div>
+        <div id="designBody" hidden>
+          <p class="description">A supplies the words and rhythm. Blend pitch and tone from up to three voices. The percentages control these features, even when A is at zero.</p>
+          <fieldset id="designControls">
+            <div id="designSources"></div>
+            <p id="designHint" class="meta" hidden>Add another voice to your library to blend voices.</p>
+            <div class="row designTools">
+              <div class="row"><button type="button" class="outline" id="designYoung">Younger</button><button type="button" class="outline" id="designMature">Mature</button></div>
+              <button type="button" id="designReset" class="link"><svg aria-hidden="true"><use href="#i-reset"/></svg>Reset</button>
+            </div>
+            <div id="designSliders"></div>
+            <fieldset id="designVary" hidden>
+              <legend>Vary only these settings</legend>
+              <div class="designPresets"></div>
+            </fieldset>
+            <div class="designBatch">
+              <div><label for="designCount">Variations</label><select id="designCount">
+                <option value="1">Current settings</option><option>2</option><option>4</option><option>8</option>
+              </select></div>
+              <div class="slider" id="designStrengthBox"><div class="row"><label for="designStrength">Variation strength</label><output for="designStrength"></output></div><input type="range" id="designStrength" min="5" max="100" step="5" value="50"></div>
+              <button type="button" class="primary" id="designRender"><svg aria-hidden="true"><use href="#i-voice"/></svg><span>Create preview</span></button>
+            </div>
+          </fieldset>
+        </div>
+        <div class="row" id="designWorking" hidden><span role="status" id="designProgress"></span><button type="button" id="designCancel" class="link">Cancel</button></div>
+        <div id="designResults" hidden>
+          <div class="row"><h3>Reference preview</h3><div id="designChoices" class="row"></div>
+            <button type="button" id="designRefine" class="link"><svg aria-hidden="true"><use href="#i-sliders"/></svg>Blend &amp; refine</button></div>
+          <audio id="designPlayer" controls aria-label="Reference preview"></audio>
+          <p id="designWarning" class="meta" hidden>Pitch could not be detected for every voice. Only timbre was transferred for those voices.</p>
+          <form id="designSave">
+            <label for="designTranscript">Check the transcript</label>
+            <textarea id="designTranscript" rows="2" required maxlength="1200"></textarea>
+            <label for="designName">Voice name</label>
+            <div class="row"><input type="text" id="designName" required maxlength="60" autocomplete="off" placeholder="Voice name"><button type="submit" class="primary" id="designSubmit">Save as new voice</button></div>
+          </form>
+          <p id="designSaved" role="status" hidden></p>
+        </div>
+        <p role="alert" id="designError" class="error" hidden></p>
+      </section>
+      <aside class="panel designLibrary">
+        <div class="row"><h2><svg aria-hidden="true"><use href="#i-person"/></svg>My voices</h2>
+          <button type="button" class="link" id="designAdd" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-add"/></svg>Add voice</button>
+        </div>
+        <p id="designNoVoices" class="description">Your saved voices will appear here.</p>
+        <div id="designLibraryList"></div>
+        <audio id="designListen" hidden></audio>
+      </aside>
+    </section>
+    <template id="designLibraryItem">
+      <div class="designLibraryItem">
+        <button type="button" class="round"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
+        <div><strong></strong><span class="meta"></span></div>
+        <button type="button" class="link" aria-controls="designBody">Refine</button>
+      </div>
+    </template>
     <form class="workspace" id="music" hidden>
       <section class="panel composer">
         <div class="row"><h1><svg aria-hidden="true"><use href="#i-music"/></svg>Song studio</h1>
@@ -518,7 +602,7 @@
         <div class="row"><h2><svg aria-hidden="true"><use href="#i-sliders"/></svg>Voice &amp; sound</h2><button class="icon" id="reset" type="button" title="Reset voice settings" aria-label="Reset voice settings"><svg aria-hidden="true"><use href="#i-reset"/></svg></button></div>
         <button type="button" class="outline" id="openModels"><svg aria-hidden="true"><use href="#i-chip"/></svg>Model <strong id="activeModel">Q4_K_M</strong><svg aria-hidden="true"><use href="#i-right"/></svg></button>
         <div class="voiceBlock">
-          <div class="row voiceLinks"><label for="voice">Voice</label><button type="button" class="link" id="openDesigner" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-voice"/></svg>Voice designer</button><button type="button" class="link" id="add"><svg aria-hidden="true"><use href="#i-add"/></svg>Add voice</button></div>
+          <div class="row voiceLinks"><label for="voice">Voice</label><button type="button" class="link" id="openDesigner" aria-controls="designer"><svg aria-hidden="true"><use href="#i-voice"/></svg>Voice studio</button><button type="button" class="link" id="add"><svg aria-hidden="true"><use href="#i-add"/></svg>Add voice</button></div>
           <div class="select voice"><svg class="avatar" aria-hidden="true"><use href="#i-shuffle" id="voiceIcon"/></svg><select id="voice" aria-describedby="voiceInfo"><option value="">Random voice</option></select><svg aria-hidden="true"><use href="#i-down"/></svg></div>
           <div class="voiceMeta"><span id="voiceInfo">A different voice for each take</span>
             <button type="button" class="link" id="preview" hidden>Preview</button>
@@ -749,48 +833,10 @@
   </dialog>
   <dialog id="library" aria-labelledby="library-title">
     <div class="row"><h2 id="library-title">My voices</h2><button type="button" class="icon" aria-label="Close" data-close><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
-    <button type="button" class="link" id="libraryDesigner" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-voice"/></svg>Voice designer</button>
+    <button type="button" class="outline" id="libraryDesigner" aria-controls="designer"><svg aria-hidden="true"><use href="#i-voice"/></svg>Voice studio</button>
     <p id="noVoices" class="description">Save a recording and its exact transcript to use the voice with new text.</p>
     <div id="voices"></div>
     <div class="dialog-actions"><button type="button" class="primary" id="newVoice"><svg aria-hidden="true"><use href="#i-add"/></svg>Add a voice</button></div>
-  </dialog>
-  <dialog id="designer" aria-labelledby="designerTitle">
-    <div class="row"><h2 id="designerTitle"><svg aria-hidden="true"><use href="#i-voice"/></svg>Voice designer</h2><button type="button" class="icon" aria-label="Close" data-close><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
-    <div id="designEmpty" hidden>
-      <p class="description">Save a voice first. You can create variations with one voice or blend up to three.</p>
-      <button type="button" id="designAdd" class="primary">Add a voice</button>
-    </div>
-    <div id="designBody">
-      <p class="description">A supplies the words and rhythm. Blend pitch and tone from up to three voices. The percentages control these features, even when A is at zero.</p>
-      <fieldset id="designControls">
-        <div id="designSources"></div>
-        <p id="designHint" class="meta" hidden>Add another voice to your library to blend voices.</p>
-        <div class="row designTools">
-          <div class="row"><button type="button" class="outline" id="designYoung">Younger</button><button type="button" class="outline" id="designMature">Mature</button></div>
-          <button type="button" id="designReset" class="link"><svg aria-hidden="true"><use href="#i-reset"/></svg>Reset</button>
-        </div>
-        <div id="designSliders"></div>
-        <div class="designBatch">
-          <div><label for="designCount">Variations</label><select id="designCount">
-            <option value="1">Current settings</option><option>2</option><option>4</option><option>8</option>
-          </select></div>
-          <div class="slider" id="designStrengthBox"><div class="row"><label for="designStrength">Variation strength</label><output for="designStrength"></output></div><input type="range" id="designStrength" min="5" max="100" step="5" value="50"></div>
-          <button type="button" class="primary" id="designRender"><svg aria-hidden="true"><use href="#i-voice"/></svg><span>Create preview</span></button>
-        </div>
-      </fieldset>
-      <div class="row" id="designWorking" hidden><span role="status" id="designProgress"></span><button type="button" id="designCancel" class="link">Cancel</button></div>
-      <div id="designResults" hidden>
-        <div class="row"><h3>Reference preview</h3><div id="designChoices" class="row"></div></div>
-        <audio id="designPlayer" controls aria-label="Reference preview"></audio>
-        <p id="designWarning" class="meta" hidden>Pitch could not be detected for every voice. Only timbre was transferred for those voices.</p>
-        <form id="designSave">
-          <label for="designName">Voice name</label>
-          <div class="row"><input type="text" id="designName" required maxlength="60" autocomplete="off" placeholder="Voice name"><button type="submit" class="primary" id="designSubmit">Save as new voice</button></div>
-        </form>
-        <p id="designSaved" role="status" hidden></p>
-      </div>
-      <p role="alert" id="designError" class="error" hidden></p>
-    </div>
   </dialog>
   <template id="designSource">
     <section class="designSource slider">
@@ -863,6 +909,7 @@
     <audio preload="none" controls></audio>
     <div class="row voiceTools">
       <button type="button" class="link remove"><svg aria-hidden="true"><use href="#i-trash"/></svg>Delete voice</button>
+      <button type="button" class="outline varyVoice" aria-controls="designer">Refine</button>
       <button type="button" class="outline editVoice">Edit</button>
       <button type="button" class="outline restore">Select</button>
     </div>

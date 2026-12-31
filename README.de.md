@@ -85,15 +85,26 @@ Die Automatik kann bei wenig Grafikspeicher auf die CPU wechseln. Vor dem nächs
 - Beginne mit automatischer Berechnung. Bei knappem VRAM kann die CPU Teile übernehmen. Die reine CPU-Berechnung kann lange dauern. Tempo und Tonhöhe werden in die WAV-Datei übernommen.
 - Beim Löschen einer Stimme verschwinden Aufnahme, Abschrift und Profil. Bereits erzeugte WAV-Dateien kannst du im Verlauf separat löschen.
 
-## Stimmen-Designer
+## StimmenStudio
 
-Öffne **Sprache → Stimme & Klang → Stimmen-Designer** oder **Stimmen → Stimmen-Designer**. Der Designer läuft im lokalen Browser und braucht weder einen Download noch eine GPU. Verwende eigene oder freigegebene Aufnahmen mit klarer Sprache und möglichst wenig Hintergrundgeräuschen.
+Wähle oben den Reiter **StimmenStudio** zwischen **Sprache** und **Musik**. Beim Wechsel in einen anderen Arbeitsbereich bleiben der Prompt, die Regler und die Vorschau erhalten. Unter **Meine Stimmen** kannst du gespeicherte Stimmen anhören und direkt abwandeln.
+
+### Stimme per Prompt erzeugen
+
+1. Beschreibe unter **Per Prompt** Klang und Sprechweise, etwa „Warme, tiefe Erzählstimme mit leicht rauem Klang und deutlicher Aussprache“. Die drei Vorlagen kannst du ändern.
+2. Gib einen **Probetext** in der gewünschten Sprache ein. Beschreibung und Probetext dürfen jeweils bis zu 160 Zeichen enthalten. Lass eckige Klammern weg. Das Studio setzt die Beschreibung als [S2-Anweisung](https://huggingface.co/fishaudio/s2-pro) vor den Probetext.
+3. Wähle **Neue Stimme** oder eine gespeicherte **Ausgangsstimme**. Für eine Abwandlung beschreibst du die gewünschte Änderung, etwa „Sanfter, ruhiger und mit längeren Pausen“. S2 berechnet die Aufnahme lokal. Wie genau es einzelne Merkmale trifft, kann von Versuch zu Versuch variieren.
+4. Höre die Aufnahme an und prüfe die Abschrift. Speichere sie unter einem eigenen Namen oder übernimm sie direkt in **Mischen & anpassen**. Entwürfe bleiben im Verlauf und lassen sich dort über das Sternsymbol erneut öffnen. Auch beim Wechsel des Reiters läuft der Auftrag weiter. Mit **Abbrechen** stoppst du ihn.
+
+### Stimmen mischen und gezielt abwandeln
+
+Öffne **Mischen & anpassen** oder wähle unter **Stimmen** bei einer gespeicherten Stimme **Abwandeln**. Der Mixer verarbeitet gespeicherte Stimmen und Prompt-Entwürfe von 1–60 Sekunden lokal im Browser. Verwende nur eigene oder freigegebene Aufnahmen.
 
 1. Wähle **Stimme A** als Vorlage. Für eine Variation genügt diese eine Stimme. Für eine Mischung wählst du zusätzlich **B** oder **B und C**. Die Aufnahmen dürfen unterschiedlich lang sein und verschiedene Texte enthalten.
 2. Stelle die Anteile ein, etwa 50 % A, 30 % B und 20 % C. Beim Verschieben eines Reglers teilen sich die übrigen Stimmen den Rest proportional. Die Prozentwerte steuern die mittlere Tonlage und die spektrale Klangfarbe. **Wortlaut, Abschrift und Sprechrhythmus stammen immer von A**, auch bei 0 % A. Das Ergebnis ist eine einzelne bearbeitete Aufnahme. Wie stark sie einer Person ähnelt, lässt sich nicht in Prozent vorhersagen.
 3. Passe Tonhöhe, Formanten, Helligkeit, Resonanz, Rauheit und Tempo an. **Jünger** und **Reifer** sind Voreinstellungen für diese Regler. Die Formanten verschieben die Resonanzfrequenzen der Stimme. Beginne mit kleinen Änderungen. Extreme Werte können künstlich klingen. Das Tempo bleibt so begrenzt, dass die vollständige Referenz 1–60 Sekunden lang ist.
-4. Wähle **Vorschau erstellen** für die genaue Einstellung oder unter **Varianten** 2, 4 oder 8 Fassungen und eine Variationsstärke. Die Nummern spielen die jeweilige Variante ab und zeigen ihre Einstellungen. Speichere deine Favoriten vor einer Änderung der Klangregler, einer neuen Berechnung oder dem Schließen des Designers.
-5. Gib einen Namen ein und klicke auf **Als neue Stimme speichern**. Die Vorschau wird mit der Abschrift von A als eigenständige Stimme gespeichert und ausgewählt. Die Originale bleiben unverändert. Du kannst weitere Varianten derselben Serie einzeln speichern. Das S2-Profil entsteht bei der ersten Sprachsynthese. Bei neuem Text kann der Klang von der Referenz abweichen.
+4. Wähle **Vorschau erstellen** für die genaue Einstellung oder unter **Varianten** 2, 4 oder 8 Fassungen und eine Variationsstärke. Lass unter **Nur diese Eigenschaften variieren** beispielsweise nur **Helligkeit** angehakt, um Tonhöhe und Tempo beizubehalten. Die Nummern spielen die jeweilige Variante ab und zeigen ihre Einstellungen. Speichere deine Favoriten vor einer Änderung der Klangregler, einer neuen Berechnung oder dem Schließen des Fensters.
+5. Gib einen Namen ein und klicke auf **Als neue Stimme speichern**. Die Vorschau wird mit der geprüften Abschrift als eigenständige Stimme gespeichert und ausgewählt. Die Originale bleiben unverändert. Du kannst weitere Varianten derselben Serie einzeln speichern. Das S2-Profil entsteht bei der ersten Sprachsynthese. Bei neuem Text kann der Klang von der Referenz abweichen.
 
 ## Warteschlange und Dialoge
 

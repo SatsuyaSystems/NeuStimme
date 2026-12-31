@@ -85,15 +85,26 @@ Automatic mode can fall back to the CPU when VRAM is low. It checks whether the 
 - Start with automatic compute selection. It can offload work to the CPU when VRAM is scarce. CPU-only rendering may be slow. The saved WAV includes the selected speed and pitch.
 - Deleting a voice removes its local reference, transcript and profile. Previously generated clips remain in history until deleted separately.
 
-## Voice designer
+## Voice studio
 
-Open **Speech → Voice & sound → Voice designer** or **Voices → Voice designer**. Processing runs in the local browser without downloads or a GPU. Use clear recordings you own or have permission to use, with minimal background noise.
+Select **Voice studio** between **Speech** and **Music** in the top bar. Switching workspaces keeps your prompt, sliders and preview intact. Under **My voices**, preview a saved voice or select **Refine**.
+
+### Generate a voice from a prompt
+
+1. Under **From prompt**, describe the sound and delivery, such as “A warm, low storytelling voice with a gentle rasp and clear diction.” You can edit any of the three presets.
+2. Enter **Sample text** in the language you want to hear. Each field accepts up to 160 characters without square brackets. The studio puts the description before the sample as an [S2 instruction](https://huggingface.co/fishaudio/s2-pro).
+3. Select **New voice** or a saved **Starting voice**. For a variation, describe what you want to change, such as “Softer, calmer, with longer pauses.” S2 runs locally. How closely it follows a particular direction varies between takes.
+4. Listen and check the transcript. Save the voice under its own name or go straight to **Blend & refine**. Drafts remain in history. Use the spark button to reopen a draft. Switching tabs keeps the job running. Use **Cancel** to stop it.
+
+### Blend and refine voices
+
+Open **Blend & refine** or choose **Refine** on a saved voice under **Voices**. The mixer processes saved voices and 1–60 second prompt drafts in the browser. Use recordings you own or have permission to use.
 
 1. Choose **Voice A** as the source. For variations, one voice is enough. For a blend, also select **B** or **B and C**. Recordings can differ in length and wording.
 2. Set the shares, for example 50% A, 30% B and 20% C. Moving one slider distributes the remaining share proportionally. Percentages control the typical pitch and spectral colour of the blend. **Words, transcript and speech rhythm always come from A**, even at 0% A. The result is a single processed recording. Perceived speaker similarity cannot be predicted as a percentage.
 3. Adjust pitch, formants, brightness, resonance, roughness and speed. **Younger** and **Mature** are presets for these controls. Formants shift the voice's resonant frequencies. Start with small adjustments. Extreme values may sound artificial. Speed is limited to keep the complete reference within 1–60 seconds.
-4. Choose **Create preview** for the exact settings or select 2, 4 or 8 **Variations** and adjust the strength. The numbered buttons play each take and show its settings. Save favourites before adjusting sound or blend sliders, generating again or closing the designer.
-5. Enter a name and choose **Save as new voice**. The preview and A's transcript become an independent, selected voice. The originals stay unchanged. You can save several takes from the same batch individually. S2 creates a profile on first use for speech. New text may sound different from the reference.
+4. Choose **Create preview** for the exact settings or select 2, 4 or 8 **Variations** and adjust the strength. For example, leave only **Brightness** checked under **Vary only these settings** to preserve pitch and speed. The numbered buttons play each take and show its settings. Save favourites before adjusting sound or blend sliders, generating again or closing the window.
+5. Enter a name and choose **Save as new voice**. The preview and the checked transcript become an independent, selected voice. The originals stay unchanged. You can save several takes from the same batch individually. S2 creates a profile on first use for speech. New text may sound different from the reference.
 
 ## Queue and dialogues
 

@@ -107,9 +107,8 @@ async function pollQueue() {
   }
 }
 
-async function enqueueJob(payload) {
+async function enqueueJob(payload, id=jobKey()) {
   if (previewOnly || (!state.ready && !["music","sfx"].includes(payload.kind))) throw new Error(t("Not ready"));
-  const id = jobKey();
   const previewNow = payload.playback==="live" && !generating && !state.busy;
   if (previewNow) {
     stopAudio();

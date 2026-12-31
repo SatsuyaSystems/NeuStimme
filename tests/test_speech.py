@@ -121,6 +121,41 @@ class Speech(unittest.TestCase):
             app.generate(dict(mode='auto',text=text,emotion_ranges=rows,settings=dict(sentence_ms=600)),key)
             self.assertEqual(app.PENDING[key]['parts'],[('Hallo.',600,''),('[whisper] Abend!',600,'whisper')])
 
+    def test_voice_prompt_is_separate_from_sample_and_reference(self):
+        app = self.app
+        self.save(('Ada','Äida'),('warm','changed'))
+        app.ready = lambda: True
+        app.RESIDENT.options = lambda *args: [('cpu',0,'')]
+        app.convert = self.fake_pcm
+        voice = app.upload(dict(name='Example', transcript='Original.', file=b'test'))
+        for key, playback in [('', 'standard'), (voice['id'], 'turbo')]:
+            app.render = app.render_resident = Mock(return_value=True)
+            result = app.generate(dict(mode='auto',playback=playback,voice=key,
+                                       text='Hallo Ada!',voice_prompt='  warm,\nruhig  '))
+            tagged, reference, *_ = app.render.call_args.args
+            self.assertEqual(tagged,'[warm, ruhig] Hallo Äida!')
+            if key:
+                self.assertEqual(reference[1],key)
+                self.assertEqual(reference[3],'Original.')
+            else:
+                self.assertIsNone(reference)
+            self.assertEqual(result['voice_prompt'],'warm, ruhig')
+            self.assertEqual(result['text'],'Hallo Ada!')
+            self.assertEqual(result['voice_id'],key)
+            self.assertIn(result,app.entries(app.CLIPS))
+        self.assertEqual(app.entries(app.VOICES),[voice])
+
+    def test_invalid_voice_prompts_do_not_enter_queue(self):
+        app = self.app
+        self.save(('expand','x'*100))
+        with app.LOCK:
+            for prompt, text in [(None,'Hallo'),('   ','Hallo'),('a'*161,'Hallo'),
+                                 ('warm] [pause','Hallo'),('warm','[pause] Hallo'),
+                                 ('warm','...'),('warm','a'*161),('warm','expand '*4)]:
+                with self.assertRaises(app.Problem):
+                    app.generate(dict(mode='auto',text=text,voice_prompt=prompt),uuid.uuid4().hex)
+            self.assertFalse(app.PENDING)
+
     def test_all_modes_pass_each_mood_and_store_original(self):
         app = self.app
         self.save(('Ada','Äida'))

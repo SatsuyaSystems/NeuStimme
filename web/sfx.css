@@ -1,31 +1,41 @@
-/* Four workspaces share one switch. Keep all four reachable on narrow displays. */
+/* Keep the workspace switch together on its own row at tablet widths. */
 .bar .model{font-size:12px}
 .bar .studioSwitch{flex:none}
-@media(min-width:1041px){
+@media(min-width:1500px){
+  .wrap.bar{width:1430px}
+}
+@media(max-width:1499px){
+  .bar .model{display:none}
+}
+@media(min-width:1101px){
   .bar{gap:10px}
   .bar nav{gap:12px}
   .studioSwitch button{padding-inline:8px}
   .bar #status{padding-left:12px}
 }
-@media(min-width:761px) and (max-width:1180px){
+@media(min-width:761px) and (max-width:1260px){
   .bar #status{display:none}
   .bar nav svg{display:none}
   .bar,.bar nav{gap:10px}
   .bar nav{margin-left:0}
 }
-@media(min-width:761px) and (max-width:945px){
-  .studioSwitch svg{display:none}
-  .bar .logo{font-size:18px}
-  .bar .logo svg{width:28px;height:28px}
-  .bar .studioSwitch button{padding-inline:7px}
+@media(min-width:761px) and (max-width:1100px){
+  .bar{height:auto;flex-wrap:wrap;padding-block:10px}
+  .bar nav{height:36px}
+  .bar .studioSwitch{width:100%;order:2}
+  .bar .studioSwitch svg{display:block}
+  .studioSwitch button{flex:1}
 }
-@media(max-width:680px){
+@media(max-width:760px){
   .bar .studioSwitch{order:2;width:100%;margin-bottom:10px}
   .studioSwitch button{flex:1}
 }
-@media(max-width:455px){
+@media(max-width:590px){
   .bar .studioSwitch svg{display:none}
-  .bar .studioSwitch button{font-size:12px;padding:7px 3px}
+  .bar .studioSwitch button{font-size:12px;padding:8px 2px;flex:auto}
+}
+@media(max-width:360px){
+  .bar .studioSwitch button{font-size:11px;padding-inline:0}
 }
 
 #sfxName{font-size:17px;font-weight:550;border:none;border-bottom:1px solid var(--edge);background:transparent;padding:7px 0 11px;border-radius:0}

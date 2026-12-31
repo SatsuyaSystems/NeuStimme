@@ -19,7 +19,8 @@ if ! systemctl --user is-active --quiet "$unit"; then
     /usr/bin/python3 -I "$PWD/server.py"
 fi
 for i in {1..50}; do
-  if curl -fsS --noproxy '*' --max-time 2 "$url/" 2>/dev/null | grep -q '<title>NeuStimme'; then
+  # Read the full response so curl cannot fail on a closed pipe under pipefail.
+  if curl -fsS --noproxy '*' --max-time 2 "$url/" 2>/dev/null | grep -F '<title>NeuStimme' >/dev/null; then
     echo "NeuStimme läuft auf $url"
     if [[ "${1:-}" != --no-browser ]] && command -v xdg-open >/dev/null && [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
       xdg-open "$url/" >/dev/null 2>&1 || true

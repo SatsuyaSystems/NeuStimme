@@ -35,11 +35,48 @@ body:has(#readOnly:not([hidden])) .editVoice{display:none}
 
 .voiceLinks{flex-wrap:wrap;gap:6px}
 .voiceLinks label{margin-right:auto}
-#libraryDesigner{margin:8px 0}
-#designer{width:min(740px,96vw);padding:20px 24px}
-#designer>.row{position:sticky;top:-20px;z-index:1;background:var(--sheet);margin:-20px 0 -4px;padding:14px 0 6px}
+#libraryDesigner{margin:14px 0;color:var(--accent);background:var(--accentbg);border-color:transparent}
+#libraryDesigner:hover{background:var(--hover)}
+#designer{grid-template-areas:"editor controls" "player player"}
+.designEditor{grid-area:editor;container-type:inline-size}
+.designLibrary{grid-area:controls;display:flex;flex-direction:column;gap:14px}
+.designLibrary>.row{flex-wrap:wrap}
+#designLibraryList{min-height:0;flex:1 1 0;overflow-y:auto;scrollbar-width:thin}
+.designLibraryItem{display:flex;align-items:center;gap:12px;padding:12px 4px;border-top:1px solid var(--edge)}
+.designLibraryItem .round{height:36px;width:36px}
+.designLibraryItem .round svg{height:15px;width:15px}
+.designLibraryItem>div{flex:1;min-width:0}
+.designLibraryItem strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;font-weight:550}
+#designer .meta{font-size:12px}
+#designer .description{margin-bottom:14px}
+#designPlayer{width:100%;height:40px;margin-top:12px}
+#designHint{margin-top:8px}
+@media(max-width:760px){#designLibraryList{flex:auto;max-height:300px}}
 #designer label{margin:0;font-size:13px}
-#designControls{padding:0;border:0;margin:0;min-width:0}
+#designer fieldset{padding:0;border:0;margin:0;min-width:0}
+.designModes{display:flex;padding:4px;gap:4px;background:var(--field);border-radius:12px;margin:12px 0 16px}
+.designModes button{flex:1;padding:9px;color:var(--dim)}
+.designModes button:hover{background:var(--soft)}
+.designModes [aria-pressed=true]{background:var(--accentbg);color:var(--accent)}
+#designer textarea{font-size:14px;margin-top:5px;padding:9px 12px}
+#designer #designPrompt{font-size:16px;min-height:84px}
+#designPromptLength,#designSampleLength{font:12px var(--mono);margin:0}
+.designPresets{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0 16px}
+.designPresets .outline,#designer .designPresets label{font-size:12px;padding:5px 10px}
+.designPromptActions{display:flex;align-items:end;gap:18px;margin:16px 0 10px}
+.designPromptActions>div{flex:1;min-width:0}
+#designer #designBase{margin-top:5px;height:42px}
+#designGenerate{min-height:42px;padding-block:9px}
+#designer #designVary{margin-top:16px}
+#designVary legend{font-size:13px;font-weight:550;padding:0}
+#designVary .designPresets{margin-bottom:0}
+#designVary label{background:var(--soft);border-radius:7px;display:flex;align-items:center;gap:6px;cursor:pointer}
+#designVary label:has(:checked){background:var(--accentbg);color:var(--accent)}
+#designVary input{margin:0;cursor:pointer}
+#designChoices:empty{display:none}
+#designWorking:before{content:"";width:13px;height:13px;border:2px solid var(--accent);border-right-color:transparent;border-radius:50%;animation:spin 1s linear infinite}
+#designProgress{margin-right:auto}
+#designError{overflow-wrap:anywhere}
 #designer select{appearance:auto;padding:6px 9px;height:38px;font-size:14px}
 #designSources{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .designSource{background:var(--field);border:1px solid var(--edge);border-radius:12px;padding:6px 12px 10px}
@@ -70,9 +107,10 @@ body:has(#readOnly:not([hidden])) .editVoice{display:none}
 #designSave label,#designSaved{margin:8px 0 4px}
 #designSave input{height:42px}
 #designSave button{height:42px}
-@media(max-width:620px){
- #designer{padding:14px}
- #designer>.row{top:-14px;margin-top:-14px;padding-top:8px}
+@container (max-width:570px){
+ .designModes button{font-size:13px;gap:5px;padding:9px 4px;white-space:normal}
+ .designPromptActions{flex-direction:column;align-items:stretch;gap:12px}
+ .designPresets .outline{padding-inline:7px}
  #designSources{grid-template-columns:1fr;gap:6px}
  .designSource{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4px 10px;padding:7px 10px}
  .designSource select{margin:0}

@@ -1071,6 +1071,15 @@ def generate(fields, job_id=None):
     parts = speech.prepare(text, emotion, ranges, dictionary['entries'], opts, segments)
     task = dict(task_id=task_id,parts=parts,opts=opts,mode=mode,key=key,
                 emotion=emotion,emotion_ranges=ranges,text=text,model=model,playback=playback)
+    if 'voice_prompt' in fields:
+        # A single utterance keeps the instruction attached to all the speech.
+        # Leave it out of the script, dictionary and future reference transcript.
+        prompt = ' '.join(required(fields,'voice_prompt',160,'Voice description').split())
+        if (any(c in prompt+text for c in '[]') or not any(c.isalnum() for c in prompt)
+                or not any(c.isalnum() for c in text) or len(text)>160
+                or ranges or emotion or len(parts)!=1 or len(parts[0][0])+len(prompt)+3>330):
+            raise Problem('Use a short description and sample text without square brackets.')
+        task['voice_prompt'] = prompt
     return enqueue(task, job_id)
 
 def enqueue(task, job_id):
@@ -1149,7 +1158,7 @@ def render_audio(text, opts, key, model, playback):
             return save(CLIPS,folder/'result.wav',mode=playback,playback=playback,text=text,model=model,
                         name=opts['name'],settings=opts,voice=name,voice_id=key,**details)
 
-def run_job(task_id,opts,key,text,model,playback,parts=None,mode=None,emotion=None,emotion_ranges=None):
+def run_job(task_id,opts,key,text,model,playback,parts=None,mode=None,emotion=None,emotion_ranges=None,voice_prompt=None):
     outcome=dict(id=task_id,status='failed',error='Local error. Check disk space and the service.')
     try:
         check_cancelled()
@@ -1178,6 +1187,8 @@ def run_job(task_id,opts,key,text,model,playback,parts=None,mode=None,emotion=No
                     with WRITE:
                         CURRENT.update(part=i+1)
                     tagged = f'[{mood}] {part}' if mood and not part.startswith(f'[{mood}]') else part
+                    if voice_prompt:
+                        tagged = f'[{voice_prompt}] {part}'
                     raw, pcm = folder/f'{i}-float.wav', folder/f'{i}.wav'
                     while options:
                         if playback=='standard':
@@ -1209,7 +1220,8 @@ def run_job(task_id,opts,key,text,model,playback,parts=None,mode=None,emotion=No
             with WRITE:
                 check_cancelled()
                 result = save(CLIPS,output,text=text,voice=voice_name,voice_id=key,emotion=emotion,mode=options[0][0],seconds=seconds,
-                              settings=opts,requested_mode=mode,model=model,playback=playback,emotion_ranges=emotion_ranges or [])
+                              settings=opts,requested_mode=mode,model=model,playback=playback,emotion_ranges=emotion_ranges or [],
+                              **({'voice_prompt':voice_prompt} if voice_prompt else {}))
                 outcome=dict(id=task_id,status='done',clip=result['id'])
                 CURRENT.clear()
                 record_outcome(task_id,outcome)

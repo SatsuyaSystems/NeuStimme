@@ -23,7 +23,7 @@ const showMessage = (id, message = "") => {
 };
 const duration = s => Math.floor(s/60) + ":" + String(Math.floor(s%60)).padStart(2,"0");
 const makeOption = (v, name) => new Option(name, v);
-const voiceName = item => item.voice_id ? item.voice : t("Random voice");
+const voiceName = item => item.voice_prompt ? t("Voice studio") : item.voice_id ? item.voice : t("Random voice");
 const getVoice = () => state.voices.find(item => item.id === voice.value);
 const modified = () => {
   speechEditor.modified();
@@ -145,12 +145,13 @@ function deviceInfo() {
 }
 function openWorkspace(id) {
   const music = id==="music", mix = id==="mix", effect=id==="sfx";
-  if(mix || !$("mix").hidden) stopAudio();
-  for (const panel of ["studio","music","dialogEditor","mix","sfx"]) $(panel).hidden=panel!==id;
+  if(mix || !$("mix").hidden || !$("designer").hidden || id==="designer") stopAudio();
+  for (const panel of ["studio","designer","music","dialogEditor","mix","sfx"]) $(panel).hidden=panel!==id;
   if (!mix) $(id).append($("player"));
   $("openStudio").setAttribute("aria-pressed",String(id==="studio"));
   $("openDialog").setAttribute("aria-pressed",String(id==="dialogEditor"));
-  $("openSpeech").setAttribute("aria-pressed",String(!music && !mix && !effect));
+  $("openSpeech").setAttribute("aria-pressed",String(id==="studio" || id==="dialogEditor"));
+  $("openVoiceStudio").setAttribute("aria-pressed",String(id==="designer"));
   $("openMusic").setAttribute("aria-pressed",String(music));
   $("openMix").setAttribute("aria-pressed",String(mix));
   $("openSfx").setAttribute("aria-pressed",String(effect));
@@ -183,9 +184,11 @@ function showState() {
   $("generate").querySelector("span").textContent = busy ? t("Add to queue") : t("Generate speech");
   $("language").disabled = generating;
   if (state.models) renderModels();
-  for (const button of document.querySelectorAll("#add,#newVoice,#openDesigner,#libraryDesigner,.remove:not(#mixDeleteTrack),.editVoice")) {
+  for (const button of document.querySelectorAll("#add,#newVoice,#designAdd,#openDesigner,#libraryDesigner,.varyVoice,.remove:not(#mixDeleteTrack),.editVoice")) {
     button.disabled=previewOnly || (busy && (button.id==="deleteVoice" || button.closest(".voiceItem")!==null));
   }
+  $("designGenerate").disabled = previewOnly || !state.ready;
+  $("designSave").inert = previewOnly;
   deviceInfo();
   if (!$("music").hidden) musicUI.update();
   if (!$("sfx").hidden) sfxUI.update();
@@ -213,6 +216,7 @@ function card(item, isVoice) {
     const edit = node.querySelector(".editVoice");
     edit.setAttribute("aria-label",t("Edit {name}").replace("{name}",()=>item.name));
     edit.onclick = () => openVoiceEditor(item);
+    node.querySelector(".varyVoice").onclick = () => openVoiceStudio({base:item});
     restore.onclick = () => {
       $("library").close();
       choose(item.id);
@@ -228,8 +232,13 @@ function card(item, isVoice) {
     sub.textContent = [...info,length, Number.isNaN(stamp.getTime()) ? "" : dates.format(stamp)]
       .filter(Boolean).join(" · ");
     title.append(sub);
-    description.textContent = item.text;
-    description.title=item.text;
+    description.textContent = item.voice_prompt ? item.voice_prompt+" · "+item.text : item.text;
+    description.title=description.textContent;
+    if (item.voice_prompt) {
+      symbol(restore,"spark");
+      restore.title = t("Voice studio");
+      restore.setAttribute("aria-label",restore.title);
+    }
     node.querySelector(".download").href = item.url+"?download=1";
     if(song) musicUI.tracks(node,item);
     node.querySelector(".listen").onclick = () => playItem(item);
@@ -239,6 +248,7 @@ function card(item, isVoice) {
       window.scrollTo(0,0);
     };
     restore.onclick = () => {
+      if (item.voice_prompt) return openVoiceStudio({take:item});
       if(effect) return sfxUI.restore(item);
       if(song) return musicUI.restore(item);
       if (input.value.trim() && input.value !== item.text && !window.confirm(t("Replace the current text?"))) return;
@@ -392,7 +402,7 @@ $("studio").onsubmit = async event => {
 async function startStudio() {
   try {
     const workspace=sessionStorage.getItem("neustimme.workspace");
-    if (["music","dialogEditor","mix","sfx"].includes(workspace)) openWorkspace(workspace);
+    if (["designer","music","dialogEditor","mix","sfx"].includes(workspace)) openWorkspace(workspace);
   } catch {}
   await Promise.all([refresh(),checkAccess()]);
 }
