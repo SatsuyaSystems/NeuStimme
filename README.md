@@ -97,20 +97,44 @@ Select **Voice studio** between **Speech** and **Music** in the top bar. Switchi
 
 ### Generate a voice from a prompt
 
-1. Under **From prompt**, describe the sound and delivery, such as “A warm, low storytelling voice with a gentle rasp and clear diction.” You can edit any of the three presets.
-2. Enter **Sample text** in the language you want to hear. Each field accepts up to 160 characters without square brackets. The studio puts the description before the sample as an [S2 instruction](https://huggingface.co/fishaudio/s2-pro).
-3. Select **New voice** or a saved **Starting voice**. For a variation, describe what you want to change, such as “Softer, calmer, with longer pauses.” S2 runs locally. How closely it follows a particular direction varies between takes.
-4. Listen and check the transcript. Save the voice under its own name or go straight to **Blend & refine**. Drafts remain in history. Use the spark button to reopen a draft. Switching tabs keeps the job running. Use **Cancel** to stop it.
+1. Open **Voice studio → From prompt** and choose **New voice · VoiceDesign**. Describe the person under **Voice character**, for example “An older woman with a deep, warm, slightly smoky voice.” Optionally add **Speaking style**, such as “Calm and curious, with short pauses.” Each field accepts up to 360 characters. [Qwen3-TTS VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) interprets the two fields together without a reference recording.
+2. Choose a language and enter **Sample text** of up to 160 characters without tags. Select 1, 2, 4 or 8 variations. Use one description for different interpretations or enter one alternative per line. Two lines in each field and four variations produce all four combinations.
+3. Use **Variation per setting** for additional adjustments. Zero keeps a control fixed. The generated voice can still vary. Play the numbered takes, check the transcript and save each favourite before generating again or closing the window. Saved voices work in S2 and the mixer.
+4. To use the original mode, choose **Random voice · S2** or a saved voice and describe the delivery in up to 160 characters. These individual S2 recordings appear in history.
 
 ### Blend and refine voices
 
-Open **Blend & refine** or choose **Refine** on a saved voice under **Voices**. The mixer processes saved voices and 1–60 second prompt drafts in the browser. Use recordings you own or have permission to use.
+Open **Voice studio → Blend & refine**. Use recordings you own or have permission to use. Lengths and transcripts can differ.
 
-1. Choose **Voice A** as the source. For variations, one voice is enough. For a blend, also select **B** or **B and C**. Recordings can differ in length and wording.
-2. Set the shares, for example 50% A, 30% B and 20% C. Moving one slider distributes the remaining share proportionally. Percentages control the typical pitch and spectral colour of the blend. **Words, transcript and speech rhythm always come from A**, even at 0% A. The result is a single processed recording. Perceived speaker similarity cannot be predicted as a percentage.
-3. Adjust pitch, formants, brightness, resonance, roughness and speed. **Younger** and **Mature** are presets for these controls. Formants shift the voice's resonant frequencies. Start with small adjustments. Extreme values may sound artificial. Speed is limited to keep the complete reference within 1–60 seconds.
-4. Choose **Create preview** for the exact settings or select 2, 4 or 8 **Variations** and adjust the strength. For example, leave only **Brightness** checked under **Vary only these settings** to preserve pitch and speed. The numbered buttons play each take and show its settings. Save favourites before adjusting sound or blend sliders, generating again or closing the window.
-5. Enter a name and choose **Save as new voice**. The preview and the checked transcript become an independent, selected voice. The originals stay unchanged. You can save several takes from the same batch individually. S2 creates a profile on first use for speech. New text may sound different from the reference.
+1. Choose A and B. Use ▶ to hear each original. Move the balance left for more A or right for more B. Add a third voice for three linked controls.
+2. Enter a sample sentence and choose **Create blended voice**. The local model synthesizes one voice from weighted speaker embeddings. Equal weights can still sound closer to one speaker. Zero excludes that voice. At 100%, **Use original** uses the unmodified recording and its transcript. Check the text and save the preview as a new voice for S2. New sentences can sound different.
+3. For a comparison select **4 variations** and set the balance range to ±15 percentage points under **Variation per setting**. Starting at 50/50 gives 35/65, 45/55, 55/45 and 65/35. With three active voices, set each range independently and leave at least two shares unlocked. The model generates the batch together. Switch instantly between numbered takes once ready. Controls apply to the next batch. Save your favourites first.
+
+This mixer uses [Qwen3-TTS 1.7B Base](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base) in a separate CUDA environment in `%LOCALAPPDATA%/NeuStimme/blend`. On another Windows machine, run `py -3.12 install_blend.py` with uv installed to set up the packages and both models. The mixer unloads resident speech and music models to make room on the GPU.
+
+#### Adjust one voice
+
+Choose A only and open **Adjust one voice** for browser effects.
+
+1. Adjust pitch, formants, brightness, resonance, roughness and speed. **Younger** and **Mature** are presets for these controls. Formants shift the voice's resonant frequencies. Start with small adjustments. Extreme values may sound artificial. Speed is limited to keep the complete reference within 1–60 seconds.
+2. Choose one preview or 2, 4 or 8 **Variations**. To increase only resonance, open **Target ranges and limits**, click **Hold all at current values** and set resonance to a minimum of 5 and a maximum of 15. From an unmodified recording four takes give +5, +8, +12 and +15%. The numbered buttons play each take and show its settings.
+3. Enter a name and choose **Save as new voice**. The preview and the checked transcript become an independent, selected voice. The originals stay unchanged. You can save several takes from the same batch individually. S2 creates a profile on first use for speech. New text may sound different from the reference.
+
+#### Refine a selected take
+
+Select a numbered preview from a prompt, blend or single voice. For an existing voice, choose **My voices → Refine** and generate the first set.
+
+1. Below the preview, choose 2, 4 or 8 variations. In **What should change?** try “A little warmer, more resonance, keep the speed.” **Change strength** adjusts the size of the suggested changes from the selection. Check the displayed values before generating.
+2. Generate variations from the selection. The browser applies the combined adjustments to the original recording, keeping the words and performance. Pick a favourite and repeat as needed.
+3. Use **Play starting take** to compare with the direct parent and **Previous round** to return to the last selection. You can step back up to eight rounds. Use **Save as new voice** for favourites before stepping back, starting a fresh batch or reloading.
+
+#### Limits across rounds
+
+Refinement runs in the browser without Qwen TTS. A local set of English and German descriptions drives the six controls. Short requests separated by commas work best. Check the interpretation before generating. This processing cannot produce new emphasis or arbitrary emotions.
+
+- **Target ranges and limits** uses absolute control values. Set both ends to the same value to lock a property. Use ↺ to restore automatic values for one row. Manual entries override ranges in the prompt such as “resonance 5 to 15”. Neither depends on prompt strength. “More resonance” works relative to your selection.
+- **Maximum deviation from original** caps each control across rounds. At 20% the resonance limit is 20 percentage points and the pitch limit is 1.2 semitones. This setting measures available control travel. It cannot measure perceived similarity. Reopening a saved voice as a new source starts a new series.
+- Conflicting bounds block generation. If a range allows fewer unique settings than requested, the interface shows the available count.
 
 ## Queue and dialogues
 

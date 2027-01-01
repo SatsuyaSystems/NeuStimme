@@ -1280,6 +1280,103 @@ def run_job(task_id,opts,key,text,model,playback,parts=None,mode=None,emotion=No
             LOCK.release()
             QUEUE_CHANGED.notify()
 
+BLEND = {}
+
+def voice_batch(fields):
+    """Validate all rows before reserving the GPU. Keep original source order explicit."""
+    spec = dict(text=required(fields,'text',160,'Sample text'))
+    if not any(c.isalnum() for c in spec['text']) or any(c in spec['text'] for c in '<>[]'):
+        raise Problem('Enter a short sentence without tags.')
+    if 'designs' in fields:
+        designs = fields['designs']
+        if not isinstance(designs,list) or not 1<=len(designs)<=8: raise Problem('Invalid input.')
+        instructions = []
+        for item in designs:
+            if not isinstance(item,dict): raise Problem('Invalid input.')
+            tone = required(item,'voice',360,'Voice description')
+            style = item.get('style','')
+            if (not isinstance(style,str) or len(style)>360 or '\0' in style or not any(c.isalnum() for c in tone)
+                    or any(c in tone+style for c in '<>[]')):
+                raise Problem('Invalid input.')
+            instructions.append(tone + ('. ' if tone[-1].isalnum() else ' ') + style.strip() if style.strip() else tone)
+        spec['instructions'] = instructions
+        spec['language'] = fields.get('language','Auto')
+        if spec['language'] not in ('German','English','Auto'): raise Problem('Invalid input.')
+        return spec, [], len(instructions)
+    rows = fields.get('sources')
+    if not isinstance(rows,list) or len(rows) not in (2,3): raise Problem('Invalid input.')
+    sources = {}
+    for row in rows:
+        if not isinstance(row,dict): raise Problem('Invalid input.')
+        uid, kind = row.get('id'), row.get('kind')
+        if (not isinstance(uid,str) or not re.fullmatch(ID,uid) or uid in sources
+                or kind not in ('clips','voices')):
+            raise Problem('Invalid input.')
+        sources[uid] = kind
+    batches = fields.get('weights',[[r.get('weight') for r in rows]])
+    if not isinstance(batches,list) or not 1<=len(batches)<=8: raise Problem('Invalid input.')
+    order = sorted(range(len(rows)), key=lambda i:rows[i]['id'])
+    spec['weights'] = []
+    for amounts in batches:
+        if (not isinstance(amounts,list) or len(amounts)!=len(rows)
+                or any(type(w) is not int or not 1<=w<100 for w in amounts) or sum(amounts)!=100):
+            raise Problem('Invalid input.')
+        spec['weights'].append([amounts[i] for i in order])
+    return spec, sorted(sources.items()), len(batches)
+
+def blend_reference(fields):
+    """Generate an ephemeral batch without adding previews to history."""
+    if not isinstance(fields,dict): raise Problem('Invalid input.')
+    key = fields.get('id')
+    if not isinstance(key,str) or not re.fullmatch(ID,key): raise Problem('Invalid job ID.')
+    if fields.get('action')=='cancel':
+        with WRITE:
+            if BLEND.get('id')==key: CANCEL.set()
+        return None
+    spec, sources, count = voice_batch(fields)
+    from install_blend import REV, DESIGN_REV
+    runtime = Path(os.environ.get('LOCALAPPDATA',ROOT/'runtime'))/'NeuStimme'/'blend'
+    python = runtime/'env'/('Scripts/python.exe' if WINDOWS else 'bin/python')
+    model = runtime/('Qwen3-TTS-1.7B-'+(REV if sources else DESIGN_REV))
+    if not python.is_file() or not (model/'speech_tokenizer/model.safetensors').is_file():
+        raise Problem('The local voice mixer is not installed.',503)
+    with WRITE:
+        if PENDING or WHISPER_LOCK.locked() or RESIDENT.restoring or not LOCK.acquire(blocking=False):
+            raise Problem(BUSY,409)
+        CANCEL.clear()
+        BLEND['id'] = key
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            # Take a stable copy, including when a voice is edited during synthesis.
+            with WRITE:
+                for i,(uid,kind) in enumerate(sources):
+                    path = DATA/kind/(uid+'.wav')
+                    if not path.is_file() or path.stat().st_size>MAX_AUDIO:
+                        raise Problem('Voice not found.',404)
+                    if kind=='clips' and not json.loads(path.with_suffix('.json').read_text('utf-8')).get('voice_prompt'):
+                        raise Problem('Voice not found.',404)
+                    shutil.copyfile(path,folder/f'{i}.wav')
+            check_cancelled()
+            music.RESIDENT.stop()
+            RESIDENT.stop()
+            payload = json.dumps(spec).encode()
+            code, _ = run_process([python,'-I','-X','utf8',ROOT/'voice_blend.py',model,folder],
+                                  'voice-blend',payload)
+            if code:
+                raise Problem('Voice mixing failed. Check the recordings and free GPU memory.',502)
+            # Keep slot positions intact for the per-take settings in the client.
+            paths = [folder/f'out-{i}.wav' for i in range(count)]
+            waves = [path.read_bytes() if path.is_file() else b'' for path in paths]
+            if not any(waves):
+                raise Problem('Cannot play the preview.',502)
+            return waves
+    finally:
+        with WRITE:
+            BLEND.clear()
+            LOCK.release()
+            QUEUE_CHANGED.notify()
+
 def join_dialog(fields):
     """Assemble local mono clips without loading the complete dialogue into RAM."""
     if not isinstance(fields,dict): raise Problem('Invalid input.')
@@ -1575,6 +1672,19 @@ class Handler(BaseHTTPRequestHandler):
             if match: return self.json(remove(*match.groups()))
         if self.command=='POST':
             mime = self.headers.get_content_type()
+            if p in ('/api/voice-blend','/api/voice-variants') and mime=='application/json':
+                waves = blend_reference(json.loads(self.body(32768)))
+                if waves is None: return self.json({'ok':True})
+                if p=='/api/voice-blend':
+                    if not waves[0]: raise Problem('Cannot play the preview.',502)
+                    return self.send(200,waves[0],'audio/wav')
+                boundary = uuid.uuid4().hex
+                chunks = []
+                for i,wav in enumerate(waves):
+                    chunks.extend([(f'--{boundary}\r\nContent-Disposition: form-data; name="take"; '
+                                    f'filename="{i}.wav"\r\nContent-Type: audio/wav\r\n\r\n').encode(),wav,b'\r\n'])
+                chunks.append(f'--{boundary}--\r\n'.encode())
+                return self.send(200,b''.join(chunks),'multipart/form-data; boundary='+boundary)
             match = re.fullmatch(r'/api/mix/(mp3|flac)',p)
             if match and mime=='audio/wav': return self.encode_mix(match[1])
             if mime=='audio/wav':

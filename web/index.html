@@ -139,8 +139,17 @@
         </div>
         <form id="designPromptForm">
           <fieldset id="designPromptFields">
-            <div class="row"><label for="designPrompt">Voice description</label><span class="meta" id="designPromptLength"></span></div>
-            <textarea id="designPrompt" required maxlength="160" rows="3" placeholder="A warm, low voice with a gentle rasp, speaking slowly and clearly."></textarea>
+            <div class="voiceOrigin">
+              <div><label for="designBase">Voice source</label><select id="designBase"></select></div>
+              <div id="designLangBox"><label for="designLang">Spoken language</label><select id="designLang"><option value="German">German</option><option value="English">English</option><option value="Auto">Automatic</option></select></div>
+            </div>
+            <button type="button" class="link" id="designEditBase" hidden>Refine this voice</button>
+            <div class="row"><label for="designPrompt" id="designPromptLabel">Voice character</label><span class="meta" id="designPromptLength"></span></div>
+            <textarea id="designPrompt" required maxlength="360" rows="2" placeholder="An older woman with a deep, warm, slightly smoky voice."></textarea>
+            <div id="designStyleBox">
+              <div class="row"><label for="designStyle">Speaking style</label><span class="meta" id="designStyleLength"></span></div>
+              <textarea id="designStyle" maxlength="360" rows="2" placeholder="Calm and curious, with clear consonants and short pauses."></textarea>
+            </div>
             <div class="designPresets">
               <button type="button" class="outline" id="designNarrator">Storyteller</button>
               <button type="button" class="outline" id="designHost">Radio host</button>
@@ -148,37 +157,47 @@
             </div>
             <div class="row"><label for="designSample">Sample text</label><span class="meta" id="designSampleLength"></span></div>
             <textarea id="designSample" required maxlength="160" rows="2">There was still mist over the lake this morning. Then, all of a sudden, the sun came out.</textarea>
-            <div class="designPromptActions">
-              <div><label for="designBase">Starting voice</label><select id="designBase"></select></div>
-              <button type="submit" class="primary" id="designGenerate"><svg aria-hidden="true"><use href="#i-spark"/></svg><span>Generate voice</span></button>
-            </div>
-            <p class="meta">S2 generates a local recording and adds it to history. Try a short description of the sound and delivery.</p>
+            <div id="promptBatch"></div>
+            <p id="designModeHint" class="meta"></p>
+            <button type="submit" class="primary" id="designGenerate"><svg aria-hidden="true"><use href="#i-spark"/></svg><span>Generate voice</span></button>
           </fieldset>
         </form>
         <div id="designEmpty" hidden>
           <p class="description">Generate a voice from a prompt or add your own recording to start mixing.</p>
         </div>
         <div id="designBody" hidden>
-          <p class="description">A supplies the words and rhythm. Blend pitch and tone from up to three voices. The percentages control these features, even when A is at zero.</p>
+          <p class="description">Choose two voices. The play buttons let you hear the originals. The blend speaks your sample as one person.</p>
           <fieldset id="designControls">
             <div id="designSources"></div>
+            <div class="row blendActions">
+              <button type="button" class="link" id="designThird" aria-expanded="false">+ Third voice</button>
+              <button type="button" class="link" id="designEqual" hidden>Equal shares</button>
+            </div>
             <p id="designHint" class="meta" hidden>Add another voice to your library to blend voices.</p>
+            <div id="designBlend" hidden>
+              <div id="blendPair" class="slider">
+                <div class="row"><label for="blendBalance" id="blendLeft"></label><label for="blendBalance" id="blendRight"></label></div>
+                <input type="range" id="blendBalance" min="0" max="100" step="1" value="50" aria-label="Voice balance">
+              </div>
+              <div id="blendBar" hidden><span></span><span></span><span></span></div>
+              <div id="blendPresets"></div>
+              <p class="meta" id="blendNote" aria-live="polite"></p>
+              <div id="blendTextBox">
+                <label for="blendText">Sample text</label>
+                <textarea id="blendText" rows="2" maxlength="160">Hello, this is my voice. Can you hear the difference when I speak a little more slowly?</textarea>
+                <div id="blendBatch"></div>
+              </div>
+            </div>
+            <details id="designEffects">
+            <summary>Adjust one voice</summary>
             <div class="row designTools">
               <div class="row"><button type="button" class="outline" id="designYoung">Younger</button><button type="button" class="outline" id="designMature">Mature</button></div>
               <button type="button" id="designReset" class="link"><svg aria-hidden="true"><use href="#i-reset"/></svg>Reset</button>
             </div>
             <div id="designSliders"></div>
-            <fieldset id="designVary" hidden>
-              <legend>Vary only these settings</legend>
-              <div class="designPresets"></div>
-            </fieldset>
-            <div class="designBatch">
-              <div><label for="designCount">Variations</label><select id="designCount">
-                <option value="1">Current settings</option><option>2</option><option>4</option><option>8</option>
-              </select></div>
-              <div class="slider" id="designStrengthBox"><div class="row"><label for="designStrength">Variation strength</label><output for="designStrength"></output></div><input type="range" id="designStrength" min="5" max="100" step="5" value="50"></div>
-              <button type="button" class="primary" id="designRender"><svg aria-hidden="true"><use href="#i-voice"/></svg><span>Create preview</span></button>
-            </div>
+            <div id="singleBatch"></div>
+            </details>
+            <button type="button" class="primary" id="designRender"><svg aria-hidden="true"><use href="#i-voice"/></svg><span>Create preview</span></button>
           </fieldset>
         </div>
         <div class="row" id="designWorking" hidden><span role="status" id="designProgress"></span><button type="button" id="designCancel" class="link">Cancel</button></div>
@@ -186,6 +205,18 @@
           <div class="row"><h3>Reference preview</h3><div id="designChoices" class="row"></div>
             <button type="button" id="designRefine" class="link"><svg aria-hidden="true"><use href="#i-sliders"/></svg>Blend &amp; refine</button></div>
           <audio id="designPlayer" controls aria-label="Reference preview"></audio>
+          <p class="meta" id="variantInfo"></p>
+          <div class="refineBox">
+            <div class="row" id="roundHistory" hidden>
+              <button type="button" class="link" id="roundBack">← Previous round</button>
+              <button type="button" class="outline" id="roundCompare">Play starting take</button>
+            </div>
+            <strong id="roundSource"></strong>
+            <p class="meta" id="roundHint">Keep this performance and make subtle changes to its sound. No need to save first.</p>
+            <div id="refineBatch"></div>
+            <button type="button" class="outline" id="roundNext">Refine selection</button>
+            <span class="meta" id="roundStatus" role="status"></span>
+          </div>
           <p id="designWarning" class="meta" hidden>Pitch could not be detected for every voice. Only timbre was transferred for those voices.</p>
           <form id="designSave">
             <label for="designTranscript">Check the transcript</label>
@@ -847,7 +878,29 @@
       <div class="row"><input type="range" min="0" max="100"><output></output></div>
     </section>
   </template>
-  <template id="designSlider">
+    <template id="changeEditor">
+      <div class="changeEditor">
+        <label>What should change?</label>
+        <textarea rows="2" maxlength="400" placeholder="A little warmer, more resonance, keep the speed."></textarea>
+        <p class="meta">Describes changes to pitch, formants, brightness, resonance, roughness and speed. The recording stays local.</p>
+        <div class="Intent"></div>
+        <p class="changeFeedback meta" aria-live="polite"></p>
+        <details>
+          <summary>Target ranges and limits</summary>
+          <p class="meta">Set absolute values for each take. For resonance from +5 to +15 enter 5 and 15. Equal values lock a control.</p>
+          <div class="row rangeActions">
+            <button type="button" class="link holdAll">Hold all at current values</button>
+            <button type="button" class="link useAuto">Automatic ranges</button>
+          </div>
+          <div class="rangeTable">
+            <div class="rangeLine rangeHeading"><span>Setting</span><span>Minimum</span><span>Maximum</span><span></span></div>
+          </div>
+          <div class="Ceiling"></div>
+          <p class="meta">Limits the total change on each control across rounds. 100% allows its full range. Saving and reopening a voice gives it a new starting point.</p>
+        </details>
+      </div>
+    </template>
+    <template id="designSlider">
     <div class="slider"><div class="row"><label></label><output></output></div><input type="range"></div>
   </template>
   <dialog id="upload" aria-labelledby="upload-title">
