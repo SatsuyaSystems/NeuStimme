@@ -187,7 +187,7 @@ function showState() {
   for (const button of document.querySelectorAll("#add,#newVoice,#designAdd,#openDesigner,#libraryDesigner,.varyVoice,.remove:not(#mixDeleteTrack),.editVoice")) {
     button.disabled=previewOnly || (busy && (button.id==="deleteVoice" || button.closest(".voiceItem")!==null));
   }
-  $("designGenerate").disabled = previewOnly || !state.ready;
+  $("designGenerate").disabled = previewOnly || (!!$("designBase").value && !state.ready);
   $("designSave").inert = previewOnly;
   deviceInfo();
   if (!$("music").hidden) musicUI.update();

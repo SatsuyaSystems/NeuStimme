@@ -97,20 +97,44 @@ Wähle oben den Reiter **StimmenStudio** zwischen **Sprache** und **Musik**. Bei
 
 ### Stimme per Prompt erzeugen
 
-1. Beschreibe unter **Per Prompt** Klang und Sprechweise, etwa „Warme, tiefe Erzählstimme mit leicht rauem Klang und deutlicher Aussprache“. Die drei Vorlagen kannst du ändern.
-2. Gib einen **Probetext** in der gewünschten Sprache ein. Beschreibung und Probetext dürfen jeweils bis zu 160 Zeichen enthalten. Lass eckige Klammern weg. Das Studio setzt die Beschreibung als [S2-Anweisung](https://huggingface.co/fishaudio/s2-pro) vor den Probetext.
-3. Wähle **Neue Stimme** oder eine gespeicherte **Ausgangsstimme**. Für eine Abwandlung beschreibst du die gewünschte Änderung, etwa „Sanfter, ruhiger und mit längeren Pausen“. S2 berechnet die Aufnahme lokal. Wie genau es einzelne Merkmale trifft, kann von Versuch zu Versuch variieren.
-4. Höre die Aufnahme an und prüfe die Abschrift. Speichere sie unter einem eigenen Namen oder übernimm sie direkt in **Mischen & anpassen**. Entwürfe bleiben im Verlauf und lassen sich dort über das Sternsymbol erneut öffnen. Auch beim Wechsel des Reiters läuft der Auftrag weiter. Mit **Abbrechen** stoppst du ihn.
+1. Öffne **StimmenStudio → Per Prompt** und wähle **Neue Stimme · VoiceDesign**. Beschreibe unter **Stimmklang** die Person, etwa „Eine ältere Frau mit warmer, tiefer und leicht rauchiger Stimme“. Gib unter **Sprechstil** optional an, wie sie sprechen soll, etwa „Ruhig, neugierig, kurze Pausen“. Beide Felder erlauben je 360 Zeichen. [Qwen3-TTS VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) deutet beide Angaben zusammen und benötigt keine Aufnahme.
+2. Wähle die Sprache und gib einen kurzen **Probetext** mit bis zu 160 Zeichen ohne Tags ein. Wähle 1, 2, 4 oder 8 Varianten. Eine Beschreibung ergibt verschiedene Interpretationen. Für gezielte Vergleiche schreibe pro Zeile eine Alternative. Bei je zwei Zeilen und vier Varianten entstehen alle vier Kombinationen.
+3. Unter **Abweichung je Einstellung** kannst du zusätzlich einzelne Klangeigenschaften variieren. Bei 0 bleibt der jeweilige Regler fest. Die generierte Stimme selbst kann sich trotzdem ändern. Höre die nummerierten Ergebnisse an, prüfe die Abschrift und speichere jeden Favoriten einzeln vor der nächsten Berechnung oder dem Schließen des Fensters. Gespeicherte Stimmen kannst du in S2 und im Mixer verwenden.
+4. Für den bisherigen Modus wähle **Zufallsstimme · S2** oder eine gespeicherte Stimme. Beschreibe die gewünschte Sprechweise in bis zu 160 Zeichen. Diese einzelnen S2-Aufnahmen erscheinen im Verlauf.
 
 ### Stimmen mischen und gezielt abwandeln
 
-Öffne **Mischen & anpassen** oder wähle unter **Stimmen** bei einer gespeicherten Stimme **Abwandeln**. Der Mixer verarbeitet gespeicherte Stimmen und Prompt-Entwürfe von 1–60 Sekunden lokal im Browser. Verwende nur eigene oder freigegebene Aufnahmen.
+Öffne **StimmenStudio → Stimmen mischen**. Verwende nur eigene oder freigegebene Aufnahmen. Text und Länge dürfen sich unterscheiden.
 
-1. Wähle **Stimme A** als Vorlage. Für eine Variation genügt diese eine Stimme. Für eine Mischung wählst du zusätzlich **B** oder **B und C**. Die Aufnahmen dürfen unterschiedlich lang sein und verschiedene Texte enthalten.
-2. Stelle die Anteile ein, etwa 50 % A, 30 % B und 20 % C. Beim Verschieben eines Reglers teilen sich die übrigen Stimmen den Rest proportional. Die Prozentwerte steuern die mittlere Tonlage und die spektrale Klangfarbe. **Wortlaut, Abschrift und Sprechrhythmus stammen immer von A**, auch bei 0 % A. Das Ergebnis ist eine einzelne bearbeitete Aufnahme. Wie stark sie einer Person ähnelt, lässt sich nicht in Prozent vorhersagen.
-3. Passe Tonhöhe, Formanten, Helligkeit, Resonanz, Rauheit und Tempo an. **Jünger** und **Reifer** sind Voreinstellungen für diese Regler. Die Formanten verschieben die Resonanzfrequenzen der Stimme. Beginne mit kleinen Änderungen. Extreme Werte können künstlich klingen. Das Tempo bleibt so begrenzt, dass die vollständige Referenz 1–60 Sekunden lang ist.
-4. Wähle **Vorschau erstellen** für die genaue Einstellung oder unter **Varianten** 2, 4 oder 8 Fassungen und eine Variationsstärke. Lass unter **Nur diese Eigenschaften variieren** beispielsweise nur **Helligkeit** angehakt, um Tonhöhe und Tempo beizubehalten. Die Nummern spielen die jeweilige Variante ab und zeigen ihre Einstellungen. Speichere deine Favoriten vor einer Änderung der Klangregler, einer neuen Berechnung oder dem Schließen des Fensters.
-5. Gib einen Namen ein und klicke auf **Als neue Stimme speichern**. Die Vorschau wird mit der geprüften Abschrift als eigenständige Stimme gespeichert und ausgewählt. Die Originale bleiben unverändert. Du kannst weitere Varianten derselben Serie einzeln speichern. Das S2-Profil entsteht bei der ersten Sprachsynthese. Bei neuem Text kann der Klang von der Referenz abweichen.
+1. Wähle A und B und höre mit ▶ die Originale an. Ziehe den Regler nach links für mehr A und nach rechts für mehr B. Über **+ Dritte Stimme** erhältst du drei gekoppelte Regler.
+2. Gib einen kurzen Probetext ein und klicke auf **Mischstimme erzeugen**. Das lokale Modell mischt die Sprecherprofile und spricht den Text mit einer einzelnen Stimme. 50/50 gewichtet beide Profile gleich, kann aber je nach Aufnahme näher an einer der Stimmen liegen. 0 % schließt eine Stimme aus. Bei 100 % übernimmt die App das Original samt Abschrift. Speichere die Vorschau als neue Stimme für S2. Bei neuen Texten kann der Klang abweichen.
+3. Für einen Vergleich wähle **4 Varianten** und unter **Abweichung je Einstellung** für das Mischverhältnis ±15 Prozentpunkte. Aus 50/50 entstehen 35/65, 45/55, 55/45 und 65/35. Bei drei aktiven Stimmen kannst du die Abweichung für jede Stimme begrenzen. Mindestens zwei Anteile müssen beweglich bleiben. Das Modell berechnet die Serie zusammen. Danach kannst du sofort zwischen den Nummern wechseln. Die Regler gelten für die nächste Berechnung. Speichere vorher deine Favoriten.
+
+Der Mixer nutzt [Qwen3-TTS 1.7B Base](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base) in einer eigenen CUDA-Umgebung unter `%LOCALAPPDATA%/NeuStimme/blend`. Auf einem weiteren Windows-PC mit uv installiert `py -3.12 install_blend.py` beide Modelle und die Abhängigkeiten. Zum Mischen werden geladene Sprach- und Musikmodelle aus dem Grafikspeicher entladen.
+
+#### Einzelne Stimme bearbeiten
+
+Wähle nur A und öffne **Einzelne Stimme bearbeiten**. Die folgenden Effekte laufen im Browser.
+
+1. Passe Tonhöhe, Formanten, Helligkeit, Resonanz, Rauheit und Tempo an. **Jünger** und **Reifer** sind Voreinstellungen für diese Regler. Die Formanten verschieben die Resonanzfrequenzen der Stimme. Beginne mit kleinen Änderungen. Extreme Werte können künstlich klingen. Das Tempo bleibt so begrenzt, dass die vollständige Referenz 1–60 Sekunden lang ist.
+2. Wähle eine Vorschau oder 2, 4 oder 8 **Varianten**. Für eine reine Resonanzanhebung öffne **Zielbereiche und Grenzen**, klicke **Alle Werte festsetzen** und trage in der Zeile **Resonanz** als Minimum 5 und als Maximum 15 ein. Bei einer unbearbeiteten Stimme ergeben sich für vier Varianten +5, +8, +12 und +15 %. Über die Nummern hörst du jede Fassung und siehst ihre Einstellungen.
+3. Gib einen Namen ein und klicke auf **Als neue Stimme speichern**. Die Vorschau wird mit der geprüften Abschrift als eigenständige Stimme gespeichert und ausgewählt. Die Originale bleiben unverändert. Du kannst weitere Varianten derselben Serie einzeln speichern. Das S2-Profil entsteht bei der ersten Sprachsynthese. Bei neuem Text kann der Klang von der Referenz abweichen.
+
+#### Eine Auswahl schrittweise verfeinern
+
+Wähle eine nummerierte Hörprobe aus einem Prompt, einer Mischung oder einer Einzelbearbeitung. Für eine gespeicherte Stimme öffne **Meine Stimmen → Abwandeln** und erzeuge zuerst Varianten.
+
+1. Wähle direkt unter der Hörprobe 2, 4 oder 8 Varianten. In **Was soll sich ändern?** kannst du zum Beispiel „Etwas wärmer, mehr Resonanz, Tempo gleich lassen“ schreiben. **Stärke des Prompts** bestimmt die Größe der vorgeschlagenen Änderungen gegenüber der Auswahl. Prüfe die angezeigten Werte vor dem Erzeugen.
+2. Klicke auf **Varianten aus der Auswahl erzeugen** und höre die neue Runde an. Der Browser berechnet alle Änderungen aus der ersten Aufnahme dieser Serie. Text und Sprechweise bleiben erhalten. Wähle erneut deinen Favoriten und wiederhole den Schritt nach Bedarf.
+3. Mit **Ausgangsvariante anhören** vergleichst du die aktuelle Fassung mit ihrem direkten Vorgänger. **Vorherige Runde** bringt die vorherige Auswahl zurück. Du kannst bis zu acht Runden zurückgehen. Sichere Favoriten vor dem Zurückgehen, einem neuen Auftrag oder dem Neuladen über **Als neue Stimme speichern**.
+
+#### Grenzen für eine Bearbeitungsserie
+
+Die Bearbeitung läuft lokal im Browser ohne Qwen TTS. Eine Wortliste mit deutschen und englischen Klangbeschreibungen steuert die sechs Regler. Kurze Anweisungen mit Kommas funktionieren am besten. Die Vorschau zeigt, was erkannt wurde. Neue Betonungen oder beliebige Emotionen lassen sich damit nicht erzeugen.
+
+- **Zielbereiche und Grenzen** verwendet absolute Reglerwerte. Gleiche Werte setzen eine Eigenschaft fest. Mit ↺ kehrt eine Zeile zur automatischen Berechnung zurück. Manuell eingetragene Werte haben Vorrang vor Zahlen im Prompt wie „Resonanz von 5 bis 15“. Für beide gilt der angegebene Bereich unabhängig von der Promptstärke. „Mehr Resonanz“ geht dagegen von der aktuellen Auswahl aus.
+- **Maximale Abweichung vom Original** begrenzt den nutzbaren Regelweg je Eigenschaft über die Runden hinweg. Bei 20 % darf sich die Resonanz um höchstens 20 Prozentpunkte und die Tonhöhe um höchstens 1,2 Halbtöne ändern. Der Wert misst keine akustische Ähnlichkeit. Die Grenze gilt ab der Aufnahme, auf der die Serie aufbaut. Öffnest du eine gespeicherte Variante als eigene Stimme, beginnt eine neue Serie.
+- Bei widersprüchlichen Grenzen bleibt die Erzeugung gesperrt. Gibt der Bereich weniger unterschiedliche Einstellungen her als gewünscht, erscheint die tatsächlich mögliche Anzahl.
 
 ## Warteschlange und Dialoge
 

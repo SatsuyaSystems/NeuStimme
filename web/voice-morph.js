@@ -1,7 +1,6 @@
 "use strict";
 
-// Local reference processing. Only A supplies speech frames. Other voices supply
-// statistics so that different words, lengths and pauses need no alignment.
+// Single-voice effects only. Blended references are rendered by voice_blend.py.
 const rate = 44100, size = 2048, half = size/2, hop = size/4;
 const limit = (x, low, high) => Math.min(high, Math.max(low, x));
 const hann = Float64Array.from({length:size}, (_,i)=>.5-.5*Math.cos(2*Math.PI*i/size));
@@ -255,11 +254,11 @@ function render(audio, a, target, opts) {
 }
 
 if (typeof module!=="undefined") module.exports = {profile,mixProfiles,render};
-else self.onmessage = ({data:{sources, weights, settings}})=>{
-  const profiles = sources.map(audio=>audio && profile(audio));
-  const target = mixProfiles(profiles,weights);
+else self.onmessage = ({data:{sample,settings}})=>{
+  const original = profile(sample);
+  const target = mixProfiles([original],[100]);
   for (const opts of settings) {
-    const samples = render(sources[0],profiles[0],target,opts);
+    const samples = render(sample,original,target,opts);
     self.postMessage({samples,pitchMatched:target.pitchMatched},[samples.buffer]);
   }
 };
